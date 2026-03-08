@@ -155,11 +155,20 @@ cd jellyfin_sync
 docker compose up -d
 ```
 
-- Interfaz web: **http://localhost:7950**
+- Interfaz web: **http://localhost:7950** (puerto por defecto).
 - La configuración, sesión y base de datos se persisten en el volumen `jellyfin-sync-data`.
 - Las descargas se guardan en la carpeta `./downloads` del host (se monta en `/data` dentro del contenedor; `JELLYFIN_LOCAL_DIR=/data`).
 
-Opcional: crea un archivo `.env` en la misma carpeta que `docker-compose.yml` con variables como `JELLYFIN_SERVER`, `JELLYFIN_LOCAL_DIR`, etc.; el compose las cargará.
+**Personalización:** copia `.env.example` a `.env` y edita las variables que quieras. Si no creas `.env` o dejas alguna sin definir, se usan los valores por defecto:
+
+| Variable | Por defecto | Descripción |
+|----------|-------------|-------------|
+| `JELLYFIN_SYNC_HOST_PORT` | `7950` | Puerto en el host para la interfaz web |
+| `JELLYFIN_SYNC_CONTAINER_NAME` | `jellyfin-sync` | Nombre del contenedor |
+| `JELLYFIN_SYNC_VOLUME_NAME` | `jellyfin-sync-data` | Nombre del volumen de datos |
+| `JELLYFIN_SYNC_DOWNLOADS_PATH` | `./downloads` | Ruta de la carpeta de descargas en el host |
+
+El `.env` también se usa para credenciales y servidor Jellyfin (`JELLYFIN_SERVER`, `JELLYFIN_PASSWORD`, etc.); el compose lo carga con `env_file`.
 
 #### Ejecutar el menú CLI dentro del contenedor
 
