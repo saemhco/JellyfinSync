@@ -1,0 +1,6 @@
+{
+  "server": "http://TU_SERVIDOR:8096",
+  "local_dir": "/ruta/local/a/Movies",
+  "default_library_id": "",
+  "default_username": ""
+}

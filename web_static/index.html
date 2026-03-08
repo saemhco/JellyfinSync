@@ -1,0 +1,2033 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jellyfin Sync</title>
+  <style>
+    :root {
+      --bg: #23262c;
+      --bg-deep: #1c1e24;
+      --card: #2c3038;
+      --card-hover: #343842;
+      --surface: #3a3f48;
+      --border: #454b56;
+      --text: #e8eaee;
+      --muted: #9ca0a8;
+      --accent: #5c7cfa;
+      --success: #51cf66;
+      --warn: #fcc419;
+      --danger: #ff6b6b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg-deep);
+      color: var(--text);
+      margin: 0;
+      padding: 0;
+      line-height: 1.5;
+    }
+    .header {
+      background: var(--card);
+      padding: 0.75rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+    .header h1 { font-size: 1.25rem; margin: 0; color: var(--accent); font-weight: 600; }
+    .header-right { display: flex; align-items: center; gap: 1rem; }
+    .header-link { color: var(--muted); font-size: 0.9rem; text-decoration: none; }
+    .header-link:hover { color: var(--accent); }
+    .btn-link { background: none; border: none; cursor: pointer; font: inherit; padding: 0; }
+    .session-err { color: var(--danger); font-size: 0.9rem; }
+    .session-ok { color: var(--success); font-size: 0.85rem; }
+
+    .tabs {
+      display: flex;
+      gap: 0;
+      background: var(--card);
+      padding: 0 1rem;
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+    }
+    .tabs a {
+      padding: 0.85rem 1rem;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 500;
+      border-bottom: 3px solid transparent;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .tabs a:hover { color: var(--text); }
+    .tabs a.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    .content { padding: 1.25rem; max-width: 1200px; margin: 0 auto; background: var(--bg); min-height: 60vh; border-radius: 0 0 8px 8px; }
+    .content .panel { display: none; }
+    .content .panel.active { display: block; }
+
+    .card {
+      background: var(--card);
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1rem;
+      border: 1px solid var(--border);
+    }
+    .card h2 { font-size: 1rem; margin: 0 0 0.75rem; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 0.4rem; }
+    .icon { width: 1.1em; height: 1.1em; flex-shrink: 0; vertical-align: -0.2em; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .icon-lg { width: 1.35em; height: 1.35em; }
+    .stats { display: flex; flex-wrap: wrap; gap: 1rem; }
+    .stat { background: var(--surface); padding: 0.6rem 1rem; border-radius: 8px; border: 1px solid var(--border); }
+    .stat span { color: var(--muted); font-size: 0.85rem; }
+    .stat strong { margin-left: 0.35rem; font-size: 1.1rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem; }
+    button, .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 0.5rem 1rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    button .icon, .btn .icon { fill: currentColor; }
+    button:hover, .btn:hover { filter: brightness(1.1); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    button.secondary { background: var(--muted); }
+    button.small { padding: 0.25rem 0.6rem; font-size: 0.8rem; }
+    .btn-dl.downloading { opacity: 0.8; cursor: wait; }
+    .search-wrap { margin-bottom: 0.75rem; }
+    .search-wrap input {
+      width: 100%;
+      max-width: 320px;
+      padding: 0.5rem 0.75rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    .search-wrap.search-wrap--wide input { max-width: 100%; min-width: 320px; }
+    .search-wrap input::placeholder { color: var(--muted); }
+    .search-wrap input:focus { outline: none; border-color: var(--accent); }
+    .filters { margin-bottom: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+    .filters label { font-size: 0.9rem; color: var(--muted); }
+    select {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.35rem 0.5rem;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 0.5rem 0.75rem; text-align: left; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 6px;
+      font-size: 0.75rem;
+    }
+    .badge.pending { background: var(--warn); color: #000; }
+    .badge.downloaded { background: var(--success); color: #000; }
+    .badge.failed { background: var(--danger); color: #fff; }
+    .badge.skipped { background: var(--muted); }
+    .badge.queued { background: var(--muted); color: #fff; }
+    .badge.downloading { background: var(--accent); color: #fff; }
+    .badge.terminado { background: var(--success); color: #000; animation: fadeBadge 0.3s ease; }
+    @keyframes fadeBadge { from { opacity: 0.6; } to { opacity: 1; } }
+    .loading { color: var(--muted); }
+    tbody tr:hover { background: var(--card-hover); }
+
+    .folder-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 0.75rem;
+    }
+    .folder-card {
+      background: var(--surface);
+      border-radius: 8px;
+      padding: 1rem;
+      cursor: pointer;
+      border: 2px solid var(--border);
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .folder-card:hover { background: var(--card-hover); border-color: var(--muted); }
+    .folder-card.selected { border-color: var(--accent); background: var(--card-hover); }
+    .folder-card .name { font-weight: 600; margin-bottom: 0.25rem; }
+    .folder-card .meta { font-size: 0.8rem; color: var(--muted); }
+
+    .download-section { margin-bottom: 1.5rem; }
+    .download-section h3 { font-size: 0.95rem; color: var(--muted); margin: 0 0 0.5rem; }
+    .toast {
+      position: fixed; bottom: 1.25rem; right: 1.25rem;
+      padding: 0.75rem 1.25rem; border-radius: 10px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.4); z-index: 1000;
+      font-size: 0.95rem; font-weight: 500;
+      border-left: 4px solid var(--muted);
+      max-width: 90vw;
+    }
+    .toast.toast--success { background: #1e3329; border-left-color: var(--success); color: var(--success); }
+    .toast.toast--error { background: #2d2024; border-left-color: var(--danger); color: #ff8a8a; }
+    .toast.toast--info { background: var(--card); border-left-color: var(--accent); color: var(--text); }
+    .toast .toast-title { font-size: 0.75rem; text-transform: uppercase; opacity: 0.9; margin-bottom: 0.2rem; }
+    .id-cell { font-family: ui-monospace, monospace; font-size: 0.8rem; color: var(--muted); background: var(--surface); padding: 0.15rem 0.4rem; border-radius: 4px; border: 1px solid var(--border); }
+    .empty-msg { color: var(--muted); padding: 1rem; text-align: center; }
+    .breadcrumb { font-size: 0.85rem; color: var(--muted); margin-bottom: 0.75rem; }
+    .breadcrumb span { color: var(--accent); }
+    .dashboard-chart { display: flex; height: 28px; border-radius: 8px; overflow: hidden; background: var(--surface); margin-top: 0.5rem; border: 1px solid var(--border); }
+    .dashboard-chart span { display: block; transition: width 0.3s; min-width: 2px; }
+    .dashboard-chart .seg-pending { background: var(--warn); }
+    .dashboard-chart .seg-downloaded { background: var(--success); }
+    .dashboard-chart .seg-failed { background: var(--danger); }
+    .dashboard-legend { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 0.5rem; font-size: 0.85rem; color: var(--muted); }
+    .dashboard-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .dashboard-legend .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .dashboard-legend .dot.seg-pending { background: var(--warn); }
+    .dashboard-legend .dot.seg-downloaded { background: var(--success); }
+    .dashboard-legend .dot.seg-failed { background: var(--danger); }
+    .quick-access { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; }
+    .quick-access a { display: flex; align-items: center; gap: 0.5rem; padding: 0.85rem 1rem; background: var(--surface); border-radius: 10px; color: var(--text); text-decoration: none; font-weight: 500; border: 2px solid var(--border); transition: border-color 0.2s, background 0.2s; }
+    .quick-access a:hover { background: var(--card-hover); border-color: var(--accent); }
+    .quick-access a .qty { font-size: 0.75rem; color: var(--muted); margin-left: auto; }
+    .resumen-downloading { font-size: 0.9rem; }
+    .resumen-downloading ul { margin: 0; padding-left: 1.25rem; }
+    .resumen-downloading .none { color: var(--muted); font-style: italic; }
+    .badge.paused { background: var(--warn); color: #000; }
+    .badge.series { background: var(--muted); color: var(--bg); }
+    .downloads-now-list { list-style: none; margin: 0; padding: 0; }
+    .downloads-now-item { padding: 0.75rem 0; border-bottom: 1px solid var(--border); display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto auto; gap: 0.25rem 1rem; align-items: center; }
+    .downloads-now-item:last-child { border-bottom: none; }
+    .downloads-now-info { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+    .downloads-now-name { font-weight: 500; }
+    .downloads-now-pct { color: var(--accent); font-size: 0.9rem; }
+    .downloads-now-eta { color: var(--muted); font-size: 0.85rem; }
+    .downloads-now-bar { grid-column: 1; height: 6px; background: var(--surface); border-radius: 3px; overflow: hidden; }
+    .downloads-now-bar-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.2s; }
+    .downloads-now-actions { grid-column: 2; grid-row: 1 / -1; display: flex; gap: 0.5rem; }
+    .btn-group-inline { display: inline-flex; gap: 0.35rem; }
+    .sub-tabs { display: flex; gap: 0; margin-bottom: 1rem; border-bottom: 1px solid var(--border); }
+    .sub-tabs a { padding: 0.6rem 1rem; color: var(--muted); text-decoration: none; font-size: 0.9rem; border-bottom: 2px solid transparent; }
+    .sub-tabs a:hover { color: var(--text); }
+    .sub-tabs a.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .pagination { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; font-size: 0.9rem; }
+    .pagination span { color: var(--muted); }
+    .pagination button { padding: 0.35rem 0.6rem; min-width: 2rem; }
+    .pagination button:disabled { opacity: 0.5; }
+    .pagination .page-num { margin: 0 0.2rem; }
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover { color: var(--text); }
+    th .sort-icon { margin-left: 0.25rem; opacity: 0.7; }
+
+    .setup-wrap { max-width: 560px; margin: 2rem auto; padding: 0 1rem; }
+    .setup-inner { display: flex; flex-direction: column; gap: 1.25rem; }
+    .setup-title { font-size: 1.5rem; margin: 0 0 0.25rem; color: var(--accent); }
+    .setup-desc { color: var(--muted); font-size: 0.95rem; margin: 0 0 0.5rem; }
+    .setup-step { font-size: 1rem; margin: 0 0 0.75rem; color: var(--text); font-weight: 600; }
+    .setup-field { margin-bottom: 0.75rem; }
+    .setup-field label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.25rem; }
+    .setup-field input { width: 100%; padding: 0.5rem 0.75rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 0.95rem; }
+    .setup-field input:focus { outline: none; border-color: var(--accent); }
+    .setup-msg { font-size: 0.9rem; margin-top: 0.5rem; }
+    .setup-msg.setup-msg--ok { color: var(--success); }
+    .setup-msg.setup-msg--err { color: var(--danger); }
+    .setup-hint { color: var(--muted); font-size: 0.9rem; margin: 0 0 0.75rem; }
+    .setup-login-actions { display: flex; flex-direction: column; gap: 1rem; }
+    .setup-login-block { background: var(--surface); padding: 1rem; border-radius: 8px; border: 1px solid var(--border); }
+    .setup-login-block h4 { margin: 0 0 0.5rem; font-size: 0.95rem; }
+    .setup-login-block input { width: 100%; max-width: 240px; padding: 0.45rem 0.6rem; margin-right: 0.5rem; margin-bottom: 0.5rem; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); }
+    .setup-login-block .btn { margin-top: 0.25rem; }
+    .setup-small { font-size: 0.8rem; color: var(--muted); margin: 0.25rem 0 0; }
+    .setup-qc-code { margin-top: 0.75rem; padding: 0.75rem; background: var(--bg-deep); border-radius: 8px; border: 1px solid var(--border); }
+    .setup-qc-code strong { color: var(--accent); }
+    .setup-card--muted { opacity: 0.95; }
+    .setup-checkbox { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; color: var(--muted); margin-bottom: 0.5rem; cursor: pointer; }
+    .setup-checkbox input { margin: 0; }
+    .setup-back { margin: 0 0 0.5rem; font-size: 0.9rem; }
+    .setup-back a { color: var(--muted); text-decoration: none; }
+    .setup-back a:hover { color: var(--accent); }
+    .btn-verify { margin-left: 0.5rem; }
+    .wizard-wrap { max-width: 520px; margin: 2rem auto; padding: 0 1rem; }
+    .wizard-steps { display: flex; justify-content: center; gap: 0.5rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+    .wizard-step { width: 2rem; height: 2rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.9rem; font-weight: 600; background: var(--surface); color: var(--muted); border: 2px solid var(--border); }
+    .wizard-step.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .wizard-step.done { background: var(--success); color: #000; border-color: var(--success); }
+    .wizard-panel { display: none; }
+    .wizard-panel.active { display: block; }
+    .wizard-panel .card { padding: 1.25rem; }
+    .wizard-panel h3 { margin: 0 0 0.5rem; font-size: 1.1rem; color: var(--accent); }
+    .wizard-panel .wizard-desc { color: var(--muted); font-size: 0.9rem; margin: 0 0 1rem; }
+    .wizard-actions { display: flex; justify-content: space-between; margin-top: 1.25rem; gap: 0.75rem; }
+    .wizard-actions .btn { min-width: 6rem; }
+    .wizard-msg { font-size: 0.9rem; margin-top: 0.75rem; display: none; }
+    .wizard-msg.wizard-msg--err { color: var(--danger); display: block; }
+    .wizard-msg.wizard-msg--ok { color: var(--success); display: block; }
+    .wizard-back-link { margin-bottom: 0.75rem; }
+    .wizard-back-link a { color: var(--muted); font-size: 0.9rem; text-decoration: none; }
+    .wizard-back-link a:hover { color: var(--accent); }
+    .config-page-wrap { max-width: 580px; margin: 2rem auto; padding: 0 1rem; }
+    .config-back { margin: 0 0 1rem; }
+    .config-back a { color: var(--muted); text-decoration: none; font-size: 0.95rem; }
+    .config-back a:hover { color: var(--accent); }
+    .config-page-inner { display: flex; flex-direction: column; gap: 1.25rem; }
+    .config-title { font-size: 1.5rem; margin: 0 0 0.25rem; color: var(--accent); }
+    .config-desc { color: var(--muted); font-size: 0.95rem; margin: 0 0 0.5rem; }
+    .config-card { padding: 1.25rem; }
+    .config-card-title { font-size: 1.1rem; margin: 0 0 0.75rem; color: var(--text); }
+    .config-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+    .config-input { flex: 1; min-width: 220px; padding: 0.5rem 0.75rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 0.95rem; }
+    .config-input:focus { outline: none; border-color: var(--accent); }
+    .config-input-full { width: 100%; padding: 0.5rem 0.75rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 0.95rem; box-sizing: border-box; }
+    .config-input-full:focus { outline: none; border-color: var(--accent); }
+    .config-msg { font-size: 0.9rem; margin-top: 0.5rem; min-height: 1.2em; }
+    .config-msg.ok { color: var(--success); }
+    .config-msg.err { color: var(--danger); }
+    .config-session-status { font-size: 0.95rem; margin: 0 0 0.75rem; color: var(--muted); }
+    .config-session-status.connected { color: var(--success); }
+    .config-login-blocks { display: flex; flex-direction: column; gap: 1rem; }
+    .config-hint { color: var(--muted); font-size: 0.9rem; margin: 0 0 0.5rem; }
+    .config-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <h1>Jellyfin Sync</h1>
+    <div class="header-right">
+      <a href="/instalar" id="linkInstalar" class="header-link" style="display: none;">Configuración</a>
+      <button type="button" id="btnLogout" class="header-link btn-link" style="display: none;">Cerrar sesión</button>
+      <div id="sessionMsg" class="session-err loading">Comprobando…</div>
+    </div>
+  </header>
+
+  <!-- Wizard: un solo flujo por pasos -->
+  <div id="wizard" class="wizard-wrap" style="display: none;">
+    <p class="wizard-back-link" id="wizardBackWrap" style="display: none;"><a href="/resumen" id="linkWizardBack">← Volver al inicio</a></p>
+    <div class="wizard-steps" id="wizardSteps">
+      <span class="wizard-step" data-step="1" title="Cuenta">1</span>
+      <span class="wizard-step" data-step="2" title="Servidor">2</span>
+      <span class="wizard-step" data-step="3" title="Jellyfin">3</span>
+      <span class="wizard-step" data-step="4" title="Ruta">4</span>
+    </div>
+
+    <!-- Paso 1: Cuenta (crear o iniciar sesión) -->
+    <div id="wizardPanel1" class="wizard-panel card">
+      <h3 id="wizard1Title">Cuenta</h3>
+      <p class="wizard-desc" id="wizard1Desc">Crea la cuenta de acceso (solo una cuenta permitida).</p>
+      <div class="setup-field">
+        <label for="wizardUsername">Usuario</label>
+        <input type="text" id="wizardUsername" placeholder="Usuario" autocomplete="username">
+      </div>
+      <div class="setup-field">
+        <label for="wizardPassword">Contraseña</label>
+        <input type="password" id="wizardPassword" placeholder="Contraseña" autocomplete="current-password">
+      </div>
+      <button type="button" id="wizard1Submit" class="btn">Crear cuenta</button>
+      <p id="wizard1Msg" class="wizard-msg"></p>
+    </div>
+
+    <!-- Paso 2: Servidor -->
+    <div id="wizardPanel2" class="wizard-panel card">
+      <h3>Servidor Jellyfin</h3>
+      <p class="wizard-desc">Indica la URL de tu servidor Jellyfin y verifica que sea válida.</p>
+      <div class="setup-field">
+        <label for="wizardServer">URL del servidor</label>
+        <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
+          <input type="url" id="wizardServer" placeholder="https://tu-servidor:8096" autocomplete="off" style="flex: 1; min-width: 200px;">
+          <button type="button" id="wizardVerifyServer" class="btn secondary btn-verify">Verificar</button>
+        </div>
+        <p id="wizard2VerifyMsg" class="setup-small" style="margin-top: 0.35rem; display: none;"></p>
+      </div>
+      <div class="wizard-actions">
+        <button type="button" id="wizard2Prev" class="btn secondary">Anterior</button>
+        <button type="button" id="wizard2Next" class="btn">Siguiente</button>
+      </div>
+      <p id="wizard2Msg" class="wizard-msg"></p>
+    </div>
+
+    <!-- Paso 3: Sesión Jellyfin -->
+    <div id="wizardPanel3" class="wizard-panel card">
+      <h3>Iniciar sesión en Jellyfin</h3>
+      <p class="wizard-desc">Conecta con Conexión rápida (código en la web) o usuario y contraseña de Jellyfin.</p>
+      <div class="setup-login-actions">
+        <div class="setup-login-block">
+          <h4>Conexión rápida</h4>
+          <p class="setup-small">En Jellyfin: Ajustes → Conexión rápida. Introduce el código.</p>
+          <button type="button" id="wizardQuickConnect" class="btn secondary">Obtener código</button>
+          <div id="wizardQCCode" class="setup-qc-code" style="display: none;">
+            <strong>Código:</strong> <span id="wizardQCCodeValue"></span>
+            <p class="setup-small">Introduce este código en Jellyfin. Esperando…</p>
+          </div>
+        </div>
+        <div class="setup-login-block">
+          <h4>Usuario y contraseña</h4>
+          <input type="text" id="wizardJfUser" placeholder="Usuario Jellyfin" autocomplete="username">
+          <input type="password" id="wizardJfPassword" placeholder="Contraseña" autocomplete="current-password">
+          <button type="button" id="wizardJfLogin" class="btn">Conectar</button>
+        </div>
+      </div>
+      <div class="wizard-actions">
+        <button type="button" id="wizard3Prev" class="btn secondary">Anterior</button>
+      </div>
+      <p id="wizard3Msg" class="wizard-msg"></p>
+    </div>
+
+    <!-- Paso 4: Ruta de descargas -->
+    <div id="wizardPanel4" class="wizard-panel card">
+      <h3>Ruta de descargas</h3>
+      <p class="wizard-desc">Carpeta donde se guardarán las películas y series descargadas.</p>
+      <div class="setup-field">
+        <label for="wizardLocalDir">Ruta</label>
+        <input type="text" id="wizardLocalDir" placeholder="/ruta/Movies o C:\Videos\Movies" autocomplete="off">
+      </div>
+      <div class="wizard-actions">
+        <button type="button" id="wizard4Prev" class="btn secondary">Anterior</button>
+        <button type="button" id="wizard4Finish" class="btn">Guardar y finalizar</button>
+      </div>
+      <p id="wizard4Msg" class="wizard-msg"></p>
+    </div>
+  </div>
+
+  <!-- Página de configuración (una sola vista, al pulsar Configuración) -->
+  <div id="configPage" class="config-page-wrap" style="display: none;">
+    <p class="config-back"><a href="/resumen" id="linkConfigBack">← Volver al inicio</a></p>
+    <div class="config-page-inner">
+      <h1 class="config-title">Configuración</h1>
+      <p class="config-desc">Servidor Jellyfin, sesión y ruta de descargas. Guarda los cambios cuando termines.</p>
+
+      <div class="card config-card">
+        <h2 class="config-card-title">Servidor Jellyfin</h2>
+        <div class="setup-field">
+          <label for="configServer">URL del servidor</label>
+          <div class="config-row">
+            <input type="url" id="configServer" placeholder="https://tu-servidor:8096" autocomplete="off" class="config-input">
+            <button type="button" id="configVerifyServer" class="btn secondary">Verificar</button>
+          </div>
+          <p id="configVerifyMsg" class="config-msg"></p>
+        </div>
+      </div>
+
+      <div class="card config-card">
+        <h2 class="config-card-title">Sesión Jellyfin</h2>
+        <p id="configSessionStatus" class="config-session-status">Comprobando…</p>
+        <div class="config-login-blocks">
+          <div class="setup-login-block">
+            <h4>Conexión rápida</h4>
+            <p class="setup-small">En Jellyfin: Ajustes → Conexión rápida. Introduce el código.</p>
+            <button type="button" id="configQuickConnect" class="btn secondary">Obtener código</button>
+            <div id="configQCCode" class="setup-qc-code" style="display: none;">
+              <strong>Código:</strong> <span id="configQCCodeValue"></span>
+              <p class="setup-small">Introduce este código en Jellyfin. Esperando…</p>
+            </div>
+          </div>
+          <div class="setup-login-block">
+            <h4>Usuario y contraseña</h4>
+            <input type="text" id="configJfUser" placeholder="Usuario Jellyfin" autocomplete="username">
+            <input type="password" id="configJfPassword" placeholder="Contraseña" autocomplete="current-password">
+            <button type="button" id="configJfLogin" class="btn">Conectar</button>
+          </div>
+        </div>
+        <p id="configLoginMsg" class="config-msg"></p>
+      </div>
+
+      <div class="card config-card">
+        <h2 class="config-card-title">Ruta de descargas</h2>
+        <p class="config-hint">Carpeta donde se guardarán las películas y series descargadas.</p>
+        <div class="setup-field">
+          <label for="configLocalDir">Ruta local</label>
+          <input type="text" id="configLocalDir" placeholder="/ruta/Movies o C:\Videos\Movies" autocomplete="off" class="config-input-full">
+        </div>
+      </div>
+
+      <div class="config-actions">
+        <button type="button" id="configSave" class="btn">Guardar cambios</button>
+        <a href="/resumen" class="btn secondary">Volver al inicio</a>
+      </div>
+      <p id="configSaveMsg" class="config-msg"></p>
+    </div>
+  </div>
+
+  <div id="main" style="display: none;">
+    <nav class="tabs">
+      <a href="/resumen" data-tab="resumen" class="active"><svg class="icon" aria-hidden="true"><use href="#icon-dashboard"/></svg> Resumen</a>
+      <a href="/descargas" data-tab="descargas"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg> Descargas</a>
+      <a href="/carpetas" data-tab="carpetas"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg> Carpetas</a>
+      <a href="/peliculas" data-tab="peliculas"><svg class="icon" aria-hidden="true"><use href="#icon-film"/></svg> Películas</a>
+    </nav>
+
+    <main class="content">
+      <!-- Resumen -->
+      <section id="panel-resumen" class="panel active">
+        <div class="card">
+          <h2><svg class="icon icon-lg" aria-hidden="true"><use href="#icon-download-cloud"/></svg> Descargando ahora</h2>
+          <div id="resumen-downloading" class="resumen-downloading loading">Cargando…</div>
+        </div>
+        <div class="card">
+          <h2><svg class="icon icon-lg" aria-hidden="true"><use href="#icon-chart"/></svg> Estadísticas</h2>
+          <div id="stats" class="stats loading">Cargando…</div>
+          <div id="dashboard-chart-wrap" style="display: none;">
+            <div id="dashboard-chart" class="dashboard-chart"></div>
+            <div id="dashboard-legend" class="dashboard-legend"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h2><svg class="icon icon-lg" aria-hidden="true"><use href="#icon-link"/></svg> Accesos rápidos</h2>
+          <div id="quick-access" class="quick-access">
+            <a href="/resumen" data-tab="resumen"><svg class="icon" aria-hidden="true"><use href="#icon-dashboard"/></svg> Resumen</a>
+            <a href="/descargas" data-tab="descargas"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg> Descargas <span id="qa-descargas" class="qty"></span></a>
+            <a href="/carpetas" data-tab="carpetas"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg> Carpetas</a>
+            <a href="/peliculas" data-tab="peliculas"><svg class="icon" aria-hidden="true"><use href="#icon-film"/></svg> Películas <span id="qa-peliculas" class="qty"></span></a>
+          </div>
+        </div>
+        <div class="card">
+          <h2><svg class="icon icon-lg" aria-hidden="true"><use href="#icon-play"/></svg> Acciones</h2>
+          <div class="actions">
+            <button type="button" id="btnRefresh"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg> Actualizar BD</button>
+            <button type="button" id="btnScan"><svg class="icon" aria-hidden="true"><use href="#icon-scan"/></svg> Escanear carpeta</button>
+            <button type="button" id="btnFullSync"><svg class="icon" aria-hidden="true"><use href="#icon-sync"/></svg> Flujo completo</button>
+          </div>
+          <p style="margin: 0; font-size: 0.85rem; color: var(--muted);">Las tareas se ejecutan en segundo plano. Refresca cuando terminen.</p>
+        </div>
+      </section>
+
+      <!-- Descargas: subpestañas + tabla paginada y ordenable -->
+      <section id="panel-descargas" class="panel">
+        <div class="card" id="downloadsNowCard" style="display: none;">
+          <h2><svg class="icon icon-lg" aria-hidden="true"><use href="#icon-download-cloud"/></svg> Descargando ahora (en segundo plano)</h2>
+          <p style="margin: 0 0 0.75rem; font-size: 0.85rem; color: var(--muted);">Las descargas siguen aunque cierres o actualices la página. Puedes pausar o detenerlas.</p>
+          <div id="downloadsNowWrap"></div>
+        </div>
+        <div class="card">
+          <h2><svg class="icon icon-lg" aria-hidden="true"><use href="#icon-download"/></svg> Descargas</h2>
+          <div class="sub-tabs">
+            <a href="#" data-subtab="pending" class="active">Pendientes</a>
+            <a href="#" data-subtab="failed">Fallidos</a>
+            <a href="#" data-subtab="downloaded">Descargados</a>
+          </div>
+          <div class="filters" style="margin-bottom: 0.75rem;">
+            <div class="search-wrap search-wrap--wide" style="margin-bottom: 0; flex: 1; min-width: 280px;"><input type="text" id="searchDownloads" placeholder="Buscar por nombre o año..." autocomplete="off"></div>
+            <label style="margin-left: auto;">Por página:</label>
+            <select id="downloadPageSize">
+              <option value="5">5</option>
+              <option value="10">10</option>
+              <option value="15">15</option>
+              <option value="20">20</option>
+              <option value="25">25</option>
+              <option value="50" selected>50</option>
+              <option value="100">100</option>
+              <option value="200">200</option>
+            </select>
+          </div>
+          <div id="downloadsTableWrap">
+            <div id="downloads-table" class="loading">Cargando…</div>
+          </div>
+          <div id="downloadsPagination" class="pagination" style="display: none;"></div>
+        </div>
+      </section>
+
+      <!-- Carpetas = bibliotecas + contenido -->
+      <section id="panel-carpetas" class="panel">
+        <div class="card">
+          <h2><svg class="icon icon-lg" aria-hidden="true"><use href="#icon-folder"/></svg> Carpetas (bibliotecas)</h2>
+          <p style="margin: 0 0 0.75rem; font-size: 0.85rem; color: var(--muted);">Haz clic en una carpeta para ver su contenido. Si falta una biblioteca, pégala por URL.</p>
+          <div class="actions" style="margin-bottom: 0.75rem; flex-wrap: wrap; align-items: center; gap: 0.5rem;">
+            <button type="button" id="btnRefreshCarpetas"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg> Actualizar BD / carpetas</button>
+            <div class="add-library-url-wrap" style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;">
+              <input type="text" id="inputLibraryUrl" placeholder="URL de Jellyfin (ej: ...?topParentId=xxx&collectionType=movies)" autocomplete="off" style="min-width: 280px; padding: 0.45rem 0.6rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 0.9rem;">
+              <button type="button" id="btnAddLibraryUrl" class="btn secondary"><svg class="icon" aria-hidden="true"><use href="#icon-link"/></svg> Agregar por URL</button>
+            </div>
+          </div>
+          <div id="folderList" class="folder-grid loading">Cargando…</div>
+        </div>
+        <div class="card" id="folderContentCard" style="display: none;">
+          <h2><svg class="icon icon-lg" aria-hidden="true"><use href="#icon-folder"/></svg> Contenido de la carpeta</h2>
+          <div class="breadcrumb" id="folderBreadcrumb"></div>
+          <div class="actions" style="margin-bottom: 0.5rem;">
+            <button type="button" id="btnRefreshFolderContent" class="btn secondary"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg> Refrescar contenido</button>
+          </div>
+          <div class="search-wrap search-wrap--wide">
+            <input type="text" id="searchFolderContent" placeholder="Buscar por nombre o año..." autocomplete="off">
+          </div>
+          <div class="filters" id="folderContentToolbar" style="display: none; margin-bottom: 0.5rem;">
+            <label>Por página:</label>
+            <select id="folderContentPageSize">
+              <option value="5">5</option>
+              <option value="10" selected>10</option>
+              <option value="25">25</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+              <option value="200">200</option>
+            </select>
+          </div>
+          <div id="folderContent" class="loading">—</div>
+          <div id="folderContentPagination" class="pagination" style="display: none;"></div>
+        </div>
+      </section>
+
+      <!-- Películas: tabla completa con filtros -->
+      <section id="panel-peliculas" class="panel">
+        <div class="card">
+          <h2><svg class="icon icon-lg" aria-hidden="true"><use href="#icon-film"/></svg> Películas</h2>
+          <div class="filters">
+            <label>Biblioteca:</label>
+            <select id="filterLib"><option value="">Todas</option></select>
+            <label>Estado:</label>
+            <select id="filterStatus">
+              <option value="">Todos</option>
+              <option value="pending">Pendientes</option>
+              <option value="downloaded">Descargados</option>
+              <option value="failed">Fallidos</option>
+            </select>
+            <label>Buscar:</label>
+            <input type="text" id="searchPeliculas" placeholder="Nombre o año..." autocomplete="off" style="max-width:200px; padding:0.35rem 0.5rem; background:var(--surface); border:1px solid var(--border); border-radius:6px; color:var(--text);">
+            <button type="button" id="btnReloadItems" class="btn secondary"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg> Actualizar</button>
+          </div>
+          <div id="peliculasTableWrap" style="overflow-x: auto;">
+            <table id="itemsTable" class="filterable-table">
+              <thead>
+                <tr><th>Nombre</th><th>Año</th><th>ID</th><th>Biblioteca</th><th>Estado</th><th></th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" style="display: none;"></div>
+
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <symbol id="icon-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="icon-download" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></symbol>
+    <symbol id="icon-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></symbol>
+    <symbol id="icon-film" viewBox="0 0 24 24"><rect fill="none" stroke="currentColor" stroke-width="2" x="2" y="2" width="20" height="20" rx="2.18"/><line fill="none" stroke="currentColor" stroke-width="2" x1="7" y1="2" x2="7" y2="22"/><line fill="none" stroke="currentColor" stroke-width="2" x1="17" y1="2" x2="17" y2="22"/><line fill="none" stroke="currentColor" stroke-width="2" x1="2" y1="12" x2="22" y2="12"/><line fill="none" stroke="currentColor" stroke-width="2" x1="2" y1="7" x2="7" y2="7"/><line fill="none" stroke="currentColor" stroke-width="2" x1="2" y1="17" x2="7" y2="17"/><line fill="none" stroke="currentColor" stroke-width="2" x1="17" y1="17" x2="22" y2="17"/><line fill="none" stroke="currentColor" stroke-width="2" x1="17" y1="7" x2="22" y2="7"/></symbol>
+    <symbol id="icon-refresh" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M21 12a9 9 0 11-2.64-6.36M21 3v6h-6"/></symbol>
+    <symbol id="icon-scan" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M3 7v1a2 2 0 002 2h1m4 0h10a2 2 0 002-2V7a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2v1a2 2 0 002 2h1"/><circle fill="none" stroke="currentColor" stroke-width="2" cx="9" cy="13" r="2"/><path fill="none" stroke="currentColor" stroke-width="2" d="M15 13l4 4 4-4"/></symbol>
+    <symbol id="icon-sync" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M4 4v5h5M20 20v-5h-5"/><path fill="none" stroke="currentColor" stroke-width="2" d="M20 11a8 8 0 00-14-5.5L4 9.5M4 14.5l2 2a8 8 0 0014-5.5"/></symbol>
+    <symbol id="icon-chart" viewBox="0 0 24 24"><line fill="none" stroke="currentColor" stroke-width="2" x1="18" y1="20" x2="18" y2="10"/><line fill="none" stroke="currentColor" stroke-width="2" x1="12" y1="20" x2="12" y2="4"/><line fill="none" stroke="currentColor" stroke-width="2" x1="6" y1="20" x2="6" y2="14"/></symbol>
+    <symbol id="icon-link" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path fill="none" stroke="currentColor" stroke-width="2" d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></symbol>
+    <symbol id="icon-play" viewBox="0 0 24 24"><path fill="currentColor" d="M5 3l14 9-14 9V3z"/></symbol>
+    <symbol id="icon-download-cloud" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M8 19a4 4 0 01-.87-7.9 4 4 0 117.74 0A4 4 0 0116 19"/><path fill="none" stroke="currentColor" stroke-width="2" d="M12 12v8m0 0l-3-3m3 3l3-3"/></symbol>
+  </svg>
+
+  <script>
+    const sessionMsg = document.getElementById('sessionMsg');
+    const main = document.getElementById('main');
+    const statsEl = document.getElementById('stats');
+    const resumenDownloadingEl = document.getElementById('resumen-downloading');
+    const filterLib = document.getElementById('filterLib');
+    const filterStatus = document.getElementById('filterStatus');
+    const itemsBody = document.querySelector('#itemsTable tbody');
+    const toastEl = document.getElementById('toast');
+
+    let librariesCache = [];
+    const downloadQueue = {}; // id -> { state: 'queued'|'downloading', startedAt, name? }
+    let downloadsData = { pending: [], failed: [], downloaded: [] };
+    let downloadProgress = {}; // id -> { percent, status, name, ... } desde /api/download-progress
+    let downloadSubTab = 'pending';
+    let downloadPage = 1;
+    let downloadPageSize = 50;
+    let folderContentItems = [];
+    let folderContentPage = 1;
+    let folderContentPageSize = 10;
+    let currentFolderLibraryId = null;
+    let currentFolderLibraryName = null;
+    let folderViewMode = 'folder'; // 'folder' | 'seasons' | 'episodes'
+    let currentSeriesId = null;
+    let currentSeriesName = null;
+    let folderContentSeasons = [];
+    let currentSeasonId = null;
+    let currentSeasonName = null;
+    let folderContentEpisodes = [];
+    let downloadSearch = '';
+    let downloadSort = { col: 'name', dir: 1 }; // 1 = asc, -1 = desc
+
+    function formatEta(progress) {
+      if (!progress || progress.bytes_total <= 0 || progress.bytes_done <= 0 || !progress.started_at) return '';
+      const elapsed = (Date.now() / 1000) - progress.started_at;
+      if (elapsed < 2) return '';
+      const speed = progress.bytes_done / elapsed;
+      const remaining = progress.bytes_total - progress.bytes_done;
+      if (speed <= 0) return '';
+      const etaSec = Math.max(0, remaining / speed);
+      if (etaSec < 60) return '~' + Math.round(etaSec) + ' s';
+      if (etaSec < 3600) return '~' + Math.round(etaSec / 60) + ' min';
+      return '~' + (etaSec / 3600).toFixed(1) + ' h';
+    }
+
+    function getDisplayState(it) {
+      if ((it.Type || it.item_type || '').toString().toLowerCase() === 'series')
+        return { badge: 'series', badgeText: 'Serie (no descargable)', btnText: '', btnDisabled: true, showEpisodesButton: true };
+      const id = it.Id;
+      const p = downloadProgress[id];
+      if (p) {
+        if (p.status === 'downloading')
+          return { badge: 'downloading', badgeText: 'Descargando ' + (p.percent != null ? p.percent : 0) + '%', btnText: '…', btnDisabled: true, controlType: 'pause_stop', progress: p };
+        if (p.status === 'paused')
+          return { badge: 'paused', badgeText: 'Pausado', btnText: '…', btnDisabled: true, controlType: 'resume_stop', progress: p };
+        if (p.status === 'stopped' || p.status === 'error')
+          return { badge: 'pending', badgeText: 'Detenido', btnText: 'Descargar', btnDisabled: false };
+      }
+      const status = (it.status || '').toLowerCase();
+      const inQueue = downloadQueue[id];
+      if (inQueue) {
+        if (inQueue.state === 'queued')
+          return { badge: 'queued', badgeText: 'En cola', btnText: 'En cola', btnDisabled: true };
+        return { badge: 'downloading', badgeText: 'Descargando…', btnText: '…', btnDisabled: true };
+      }
+      if (status === 'downloaded') return { badge: 'downloaded', badgeText: 'Descargado', btnText: '', btnDisabled: true };
+      if (status === 'failed') return { badge: 'failed', badgeText: 'Fallido', btnText: 'Reintentar', btnDisabled: false };
+      return { badge: 'pending', badgeText: 'Pendiente', btnText: 'Descargar', btnDisabled: false };
+    }
+
+    function getItemDisplayName(it) {
+      if (!it) return '?';
+      const type = (it.Type || it.item_type || '').toString().toLowerCase();
+      if (type === 'episode' && (it.series_name || it.season_name || it.Name))
+        return (it.series_name || '?') + ' > ' + (it.season_name || '?') + ' > ' + (it.Name || '?');
+      return it.Name || '?';
+    }
+
+    function clearDownloadQueueFromItems(items) {
+      const completed = [];
+      (items || []).forEach(it => {
+        if ((it.status || '').toLowerCase() === 'downloaded' && downloadQueue[it.Id]) {
+          completed.push(it.Name || it.Id);
+          delete downloadQueue[it.Id];
+        }
+      });
+      return completed;
+    }
+
+    function sortDownloadsList(list, col, dir) {
+      const arr = [...list];
+      const cmp = (a, b) => {
+        let va, vb;
+        if (col === 'name') { va = (a.Name || '').toLowerCase(); vb = (b.Name || '').toLowerCase(); return va.localeCompare(vb); }
+        if (col === 'year') { va = a.ProductionYear != null ? a.ProductionYear : 0; vb = b.ProductionYear != null ? b.ProductionYear : 0; return va - vb; }
+        if (col === 'id') { va = (a.Id || ''); vb = (b.Id || ''); return va.localeCompare(vb); }
+        if (col === 'status') { va = (a.status || '').toLowerCase(); vb = (b.status || '').toLowerCase(); return va.localeCompare(vb); }
+        return 0;
+      };
+      arr.sort((a, b) => dir * (cmp(a, b) || 0));
+      return arr;
+    }
+
+    function renderDownloadsPanel() {
+      document.querySelectorAll('#panel-descargas .sub-tabs a').forEach(a => {
+        a.classList.toggle('active', a.dataset.subtab === downloadSubTab);
+      });
+      const list = downloadsData[downloadSubTab] || [];
+      const searchQ = normSearch(downloadSearch);
+      let filtered = searchQ ? list.filter(it => normSearch(getItemDisplayName(it) + ' ' + (it.ProductionYear != null ? String(it.ProductionYear) : '')).includes(searchQ)) : list;
+      const sorted = sortDownloadsList(filtered, downloadSort.col, downloadSort.dir);
+      const total = sorted.length;
+      const pageSize = Math.max(1, parseInt(downloadPageSize, 10) || 50);
+      const totalPages = Math.max(1, Math.ceil(total / pageSize));
+      const page = Math.max(1, Math.min(downloadPage, totalPages));
+      const start = (page - 1) * pageSize;
+      const pageItems = sorted.slice(start, start + pageSize);
+      const showBtn = downloadSubTab !== 'downloaded';
+      const tableEl = document.getElementById('downloads-table');
+      const paginationEl = document.getElementById('downloadsPagination');
+      if (!tableEl) return;
+      const sortIcon = (c) => (downloadSort.col === c ? (downloadSort.dir === 1 ? ' ▲' : ' ▼') : '');
+      tableEl.className = '';
+      tableEl.innerHTML = pageItems.length ? `
+        <table class="items-inline filterable-table" style="width:100%; font-size:0.9rem;">
+          <thead><tr>
+            <th class="sortable" data-sort="name">Nombre${sortIcon('name')}</th>
+            <th class="sortable" data-sort="year">Año${sortIcon('year')}</th>
+            <th class="sortable" data-sort="id">ID${sortIcon('id')}</th>
+            <th>Estado</th>
+            <th></th>
+          </tr></thead>
+          <tbody>
+            ${pageItems.map(it => {
+              const d = getDisplayState(it);
+              const displayName = getItemDisplayName(it);
+              const year = it.ProductionYear != null ? String(it.ProductionYear) : '';
+              const searchKey = normSearch(displayName) + ' ' + normSearch(year);
+              const sid = shortId(it.Id);
+              let actionCell = '';
+              if (d.controlType === 'pause_stop' || d.controlType === 'resume_stop') {
+                const isPaused = d.controlType === 'resume_stop';
+                actionCell = `<span class="btn-group-inline">
+                  <button type="button" class="small btn secondary btn-control" data-action="${isPaused ? 'resume' : 'pause'}" data-id="${escapeHtml(it.Id)}">${isPaused ? 'Reanudar' : 'Pausar'}</button>
+                  <button type="button" class="small btn secondary btn-control" data-action="stop" data-id="${escapeHtml(it.Id)}">Detener</button>
+                </span>`;
+              } else if (showBtn && (d.btnText && (d.badge === 'pending' || d.badge === 'failed' || d.badge === 'queued' || d.badge === 'downloading')))
+                actionCell = `<button type="button" class="small btn-dl ${d.btnDisabled ? 'downloading' : ''}" data-id="${escapeHtml(it.Id)}" ${d.btnDisabled ? 'disabled' : ''}>${d.btnText}</button>`;
+              return `<tr data-name="${escapeHtml(searchKey)}" data-item-id="${escapeHtml(it.Id)}">
+                <td>${escapeHtml(displayName)}</td>
+                <td>${it.ProductionYear || '—'}</td>
+                <td><code class="id-cell" title="${escapeHtml(it.Id || '')}">${escapeHtml(sid)}</code></td>
+                <td><span class="badge ${d.badge}">${d.badgeText}</span></td>
+                <td>${actionCell}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>` : '<p class="empty-msg">Ningún ítem en esta lista.</p>';
+      bindDownloadButtons(tableEl);
+      tableEl.querySelectorAll('.btn-control[data-action]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.id, action = btn.dataset.action;
+          if (!id || !action) return;
+          try {
+            await api('/api/download/' + encodeURIComponent(id) + '/' + action, { method: 'POST' });
+            showToast(action === 'stop' ? 'Descarga detenida.' : action === 'pause' ? 'Pausada.' : 'Reanudada.', 'info');
+            loadStats();
+            loadDownloadsPanels();
+          } catch (e) { showToast((e && e.message) || 'Error', 'error'); }
+        });
+      });
+      tableEl.querySelectorAll('th.sortable').forEach(th => {
+        th.addEventListener('click', () => {
+          const c = th.dataset.sort;
+          if (downloadSort.col === c) downloadSort.dir *= -1; else { downloadSort.col = c; downloadSort.dir = 1; }
+          renderDownloadsPanel();
+        });
+      });
+      paginationEl.style.display = totalPages <= 1 && total <= pageSize ? 'none' : 'flex';
+      paginationEl.innerHTML = totalPages <= 1 ? '' : `
+        <button type="button" class="btn secondary small" id="downloadsPrev" ${page <= 1 ? 'disabled' : ''}>Anterior</button>
+        <span class="page-num">Página ${page} de ${totalPages}</span>
+        <span style="color:var(--muted)">(${total} ítems)</span>
+        <button type="button" class="btn secondary small" id="downloadsNext" ${page >= totalPages ? 'disabled' : ''}>Siguiente</button>`;
+      document.getElementById('downloadsPrev')?.addEventListener('click', () => { if (downloadPage > 1) { downloadPage--; renderDownloadsPanel(); } });
+      document.getElementById('downloadsNext')?.addEventListener('click', () => { if (downloadPage < totalPages) { downloadPage++; renderDownloadsPanel(); } });
+    }
+
+    function showToast(msg, type = 'info') {
+      toastEl.className = 'toast toast--' + (type === 'success' || type === 'error' ? type : 'info');
+      toastEl.innerHTML = msg;
+      toastEl.style.display = 'block';
+      const duration = type === 'success' ? 4500 : type === 'error' ? 5000 : 3500;
+      clearTimeout(toastEl._toastTimer);
+      toastEl._toastTimer = setTimeout(() => { toastEl.style.display = 'none'; }, duration);
+    }
+
+    async function api(path, options = {}) {
+      const r = await fetch(path, options);
+      const data = r.ok ? await r.json().catch(() => ({})) : { error: (await r.json().catch(() => ({}))).error || r.statusText };
+      if (!r.ok) throw new Error(data.error || 'Error');
+      return data;
+    }
+
+    function escapeHtml(s) {
+      const d = document.createElement('div');
+      d.textContent = s;
+      return d.innerHTML;
+    }
+
+    function normSearch(s) {
+      return (s == null ? '' : String(s)).toLowerCase().trim();
+    }
+
+    function shortId(id) {
+      return (id || '').slice(-8);
+    }
+
+    function renderItemsTable(items, showDownloadBtn = true, folderContext = null) {
+      if (!items.length) return '<p class="empty-msg">Ningún ítem</p>';
+      const ctx = folderContext || {};
+      const libId = ctx.libraryId || '';
+      const libName = ctx.libraryName || '';
+      return `
+        <table class="items-inline filterable-table" style="width:100%; font-size:0.9rem;">
+          <thead><tr><th>Nombre</th><th>Año</th><th>ID</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            ${items.map(it => {
+              const d = getDisplayState(it);
+              const name = it.Name || '?';
+              const year = it.ProductionYear != null ? String(it.ProductionYear) : '';
+              const searchKey = normSearch(name) + ' ' + normSearch(year);
+              const sid = shortId(it.Id);
+              let actionCell = '';
+              if (d.showEpisodesButton && libId) {
+                actionCell = `<span class="btn-group-inline">
+                  <button type="button" class="small btn secondary btn-episodes" data-series-id="${escapeHtml(it.Id)}" data-series-name="${escapeHtml(name)}" data-library-id="${escapeHtml(libId)}" data-library-name="${escapeHtml(libName)}">Ver episodios</button>
+                  <button type="button" class="small btn btn-download-all-series" data-series-id="${escapeHtml(it.Id)}" data-series-name="${escapeHtml(name)}" data-library-id="${escapeHtml(libId)}" data-library-name="${escapeHtml(libName)}">Descargar toda la serie</button>
+                </span>`;
+              } else if (d.controlType === 'pause_stop' || d.controlType === 'resume_stop') {
+                const isPaused = d.controlType === 'resume_stop';
+                actionCell = `<span class="btn-group-inline">
+                  <button type="button" class="small btn secondary btn-control" data-action="${isPaused ? 'resume' : 'pause'}" data-id="${escapeHtml(it.Id)}">${isPaused ? 'Reanudar' : 'Pausar'}</button>
+                  <button type="button" class="small btn secondary btn-control" data-action="stop" data-id="${escapeHtml(it.Id)}">Detener</button>
+                </span>`;
+              } else if (showDownloadBtn && (d.btnText && (d.badge === 'pending' || d.badge === 'failed' || d.badge === 'queued' || d.badge === 'downloading')))
+                actionCell = `<button type="button" class="small btn-dl ${d.btnDisabled ? 'downloading' : ''}" data-id="${escapeHtml(it.Id)}" ${d.btnDisabled ? 'disabled' : ''}>${d.btnText}</button>`;
+              return `<tr data-name="${escapeHtml(searchKey)}" data-item-id="${escapeHtml(it.Id)}">
+                <td>${escapeHtml(name)}</td>
+                <td>${it.ProductionYear || '—'}</td>
+                <td><code class="id-cell" title="${escapeHtml(it.Id || '')}">${escapeHtml(sid)}</code></td>
+                <td><span class="badge ${d.badge}">${d.badgeText}</span></td>
+                <td>${actionCell}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>`;
+    }
+
+    function setupTableSearch(searchInputId, tableContainerId) {
+      const input = document.getElementById(searchInputId);
+      if (!input) return;
+      input.addEventListener('input', () => {
+        const container = document.getElementById(tableContainerId);
+        const tbody = container ? container.querySelector('table tbody, .filterable-table tbody') : null;
+        if (!tbody) return;
+        const q = normSearch(input.value);
+        tbody.querySelectorAll('tr').forEach(tr => {
+          const name = (tr.dataset.name || '');
+          tr.style.display = !q || name.includes(q) ? '' : 'none';
+        });
+      });
+    }
+
+    function bindDownloadButtons(container) {
+      if (!container) return;
+      container.querySelectorAll('.btn-dl').forEach(btn => {
+        btn.addEventListener('click', () => downloadOne(btn.dataset.id));
+      });
+    }
+
+    let progressPollTimer = null;
+    const progressDoneSeen = new Set();
+    async function pollDownloadProgress() {
+      const ids = Object.keys(downloadQueue);
+      if (ids.length === 0) return;
+      try {
+        const progress = await api('/api/download-progress');
+        for (const id of Object.keys(progress)) {
+          const p = progress[id];
+          const row = Array.from(document.querySelectorAll('tr[data-item-id]')).find(tr => tr.dataset.itemId === id);
+          if (!row) continue;
+          const badge = row.querySelector('.badge');
+          const btn = row.querySelector('.btn-dl');
+          if (p.status === 'done') {
+            if (!progressDoneSeen.has(id)) {
+              progressDoneSeen.add(id);
+              delete downloadQueue[id];
+              loadStats();
+              loadDownloadsPanels();
+              const sel = document.querySelector('#folderList .folder-card.selected');
+              if (sel) loadFolderContent(sel);
+              loadItems();
+            }
+            continue;
+          }
+          if (p.status === 'downloading' && badge && btn) {
+            const pct = p.percent != null ? p.percent : 0;
+            badge.textContent = 'Descargando ' + pct + '%';
+            badge.className = 'badge downloading';
+            const eta = formatEta(p);
+            btn.textContent = eta || pct + '%';
+            btn.disabled = true;
+            btn.classList.add('downloading');
+          }
+        }
+        // Si un ítem estaba en cola pero ya no está en progress (completado/eliminado en servidor), dejar de esperarlo
+        for (const id of ids) {
+          const p = progress[id];
+          if (!p || p.status === 'done' || p.status === 'stopped' || p.status === 'error') {
+            delete downloadQueue[id];
+          }
+        }
+      } catch (_) {}
+    }
+    function startProgressPolling() {
+      if (progressPollTimer) return;
+      progressPollTimer = setInterval(() => {
+        if (Object.keys(downloadQueue).length === 0) {
+          if (progressPollTimer) { clearInterval(progressPollTimer); progressPollTimer = null; }
+          return;
+        }
+        pollDownloadProgress();
+        if (Object.keys(downloadQueue).length === 0 && progressPollTimer) {
+          clearInterval(progressPollTimer);
+          progressPollTimer = null;
+        }
+      }, 5000);
+    }
+
+    let setupStatus = { hasServer: false, hasSession: false, hasLocalDir: false, server: '', localDir: '' };
+    let quickConnectPollTimer = null;
+    let authStatus = { hasUser: false, loggedIn: false };
+
+    async function checkAuthStatus() {
+      try {
+        const r = await fetch('/api/auth/status');
+        const data = await r.json();
+        authStatus = { hasUser: !!data.hasUser, loggedIn: !!data.loggedIn };
+        return authStatus;
+      } catch (e) {
+        authStatus = { hasUser: false, loggedIn: false };
+        return authStatus;
+      }
+    }
+
+    let wizardStep = 1;
+    const WIZARD_MAX = 4;
+    function setWizardStep(step) {
+      wizardStep = Math.max(1, Math.min(WIZARD_MAX, step));
+      document.querySelectorAll('.wizard-step').forEach((el, i) => {
+        const n = i + 1;
+        el.classList.remove('active', 'done');
+        if (n < wizardStep) el.classList.add('done');
+        else if (n === wizardStep) el.classList.add('active');
+      });
+      document.querySelectorAll('.wizard-panel').forEach((el, i) => {
+        el.classList.toggle('active', i + 1 === wizardStep);
+      });
+    }
+    function showWizard(step) {
+      main.style.display = 'none';
+      const w = document.getElementById('wizard');
+      if (w) w.style.display = 'block';
+      const linkInstalar = document.getElementById('linkInstalar');
+      if (linkInstalar) linkInstalar.style.display = 'none';
+      setWizardStep(step);
+      if (step === 1) wizard1UpdateUI();
+      const backWrap = document.getElementById('wizardBackWrap');
+      if (backWrap) backWrap.style.display = (window.location.pathname === '/instalar') ? 'block' : 'none';
+    }
+    function hideWizard() {
+      const w = document.getElementById('wizard');
+      if (w) w.style.display = 'none';
+    }
+    let configPageInitialized = false;
+    function showConfigPage() {
+      const w = document.getElementById('wizard');
+      const cp = document.getElementById('configPage');
+      const m = document.getElementById('main');
+      if (w) w.style.display = 'none';
+      if (m) m.style.display = 'none';
+      if (cp) cp.style.display = 'block';
+      loadSetupStatus().then(() => {
+        const si = document.getElementById('configServer');
+        const di = document.getElementById('configLocalDir');
+        if (si) si.value = setupStatus.server || '';
+        if (di) di.value = setupStatus.localDir || '';
+        const st = document.getElementById('configSessionStatus');
+        if (st) {
+          if (setupStatus.hasSession) { st.textContent = 'Conectado a ' + (setupStatus.server || 'Jellyfin'); st.className = 'config-session-status connected'; }
+          else { st.textContent = 'No hay sesión. Conecta con Conexión rápida o usuario y contraseña.'; st.className = 'config-session-status'; }
+        }
+      });
+      if (!configPageInitialized) initConfigPage();
+    }
+    function hideConfigPage() {
+      const cp = document.getElementById('configPage');
+      if (cp) cp.style.display = 'none';
+    }
+    function wizard1UpdateUI() {
+      const title = document.getElementById('wizard1Title');
+      const desc = document.getElementById('wizard1Desc');
+      const submit = document.getElementById('wizard1Submit');
+      if (!title || !desc || !submit) return;
+      if (authStatus.hasUser) {
+        title.textContent = 'Iniciar sesión';
+        desc.textContent = 'Introduce tu usuario y contraseña.';
+        submit.textContent = 'Iniciar sesión';
+      } else {
+        title.textContent = 'Cuenta';
+        desc.textContent = 'Crea la cuenta de acceso (solo una cuenta permitida).';
+        submit.textContent = 'Crear cuenta';
+      }
+    }
+
+    async function loadSetupStatus() {
+      try {
+        const s = await api('/api/setup/status');
+        setupStatus = { hasServer: !!s.hasServer, hasSession: !!s.hasSession, hasLocalDir: !!s.hasLocalDir, server: s.server || '', localDir: s.localDir || '' };
+        const ws = document.getElementById('wizardServer');
+        const wd = document.getElementById('wizardLocalDir');
+        if (ws) ws.value = setupStatus.server;
+        if (wd) wd.value = setupStatus.localDir;
+        return setupStatus;
+      } catch (e) {
+        return setupStatus;
+      }
+    }
+
+    async function checkSession() {
+      const linkInstalar = document.getElementById('linkInstalar');
+      const btnLogout = document.getElementById('btnLogout');
+      // 1) ¿Está logueado en la web?
+      await checkAuthStatus();
+      if (!authStatus.loggedIn) {
+        sessionMsg.className = 'session-err';
+        sessionMsg.textContent = '';
+        showWizard(1);
+        if (linkInstalar) linkInstalar.style.display = 'none';
+        if (btnLogout) btnLogout.style.display = 'none';
+        return false;
+      }
+      if (btnLogout) btnLogout.style.display = 'inline';
+      // 2) ¿Está configurado Jellyfin (servidor + sesión + ruta)?
+      try {
+        await loadSetupStatus();
+      } catch (e) {
+        sessionMsg.textContent = 'Error al cargar configuración.';
+        showWizard(2);
+        main.style.display = 'none';
+        return false;
+      }
+      const configured = setupStatus.hasServer && setupStatus.hasSession && setupStatus.hasLocalDir;
+      if (!configured) {
+        sessionMsg.className = 'session-err';
+        sessionMsg.textContent = 'Completa los pasos del asistente.';
+        if (linkInstalar) linkInstalar.style.display = 'none';
+        let step = !setupStatus.hasServer ? 2 : (!setupStatus.hasSession ? 3 : 4);
+        showWizard(step);
+        main.style.display = 'none';
+        return false;
+      }
+      // 3) Todo listo: mostrar app principal
+      try {
+        const data = await api('/api/session');
+        if (data.ok) {
+          sessionMsg.className = 'session-ok';
+          sessionMsg.textContent = 'Conectado a ' + (data.server || 'Jellyfin');
+          if (linkInstalar) linkInstalar.style.display = 'inline';
+          hideWizard();
+          main.style.display = 'block';
+          if (window.location.pathname === '/instalar') history.replaceState(null, '', '/resumen');
+          initTabs();
+          loadStats();
+          loadLibraries();
+          loadItems();
+          loadDownloadsPanels();
+          loadFolderList();
+          setupTableSearch('searchPeliculas', 'peliculasTableWrap');
+          document.getElementById('searchFolderContent')?.addEventListener('input', () => {
+            if (folderContentItems.length > 0) { folderContentPage = 1; renderFolderContentPage(); }
+          });
+          document.getElementById('folderContentPageSize')?.addEventListener('change', () => {
+            folderContentPageSize = parseInt(document.getElementById('folderContentPageSize').value, 10) || 10;
+            folderContentPage = 1;
+            if (folderContentItems.length > 0) renderFolderContentPage();
+          });
+          initDownloadsPanel();
+          if (window.location.pathname === '/instalar') {
+            main.style.display = 'none';
+            sessionMsg.textContent = 'Configuración';
+            if (linkInstalar) linkInstalar.style.display = 'inline';
+            showConfigPage();
+            return false;
+          }
+          return true;
+        }
+      } catch (_) {}
+      sessionMsg.textContent = 'Completa los pasos del asistente.';
+      showWizard(2);
+      main.style.display = 'none';
+      return false;
+    }
+
+    const TAB_PATHS = { resumen: '/resumen', descargas: '/descargas', carpetas: '/carpetas', peliculas: '/peliculas' };
+    const PATH_TO_TAB = { '/resumen': 'resumen', '/descargas': 'descargas', '/carpetas': 'carpetas', '/peliculas': 'peliculas', '/': 'resumen', '': 'resumen' };
+
+    let resumenRefreshTimer = null;
+    function switchTab(tabName) {
+      if (resumenRefreshTimer) { clearInterval(resumenRefreshTimer); resumenRefreshTimer = null; }
+      if (progressPollTimer) { clearInterval(progressPollTimer); progressPollTimer = null; }
+      document.querySelectorAll('.tabs a').forEach(x => x.classList.remove('active'));
+      document.querySelectorAll('.content .panel').forEach(p => p.classList.remove('active'));
+      const a = document.querySelector('.tabs a[data-tab="' + tabName + '"]');
+      const panel = document.getElementById('panel-' + tabName);
+      if (a) a.classList.add('active');
+      if (panel) panel.classList.add('active');
+      if (tabName === 'resumen') {
+        loadResumenDownloading();
+        loadStats();
+        resumenRefreshTimer = setInterval(() => { loadResumenDownloading(); loadStats(); }, 10000);
+      }
+      if (tabName === 'descargas') loadDownloadsPanels();
+      if (tabName === 'carpetas') loadFolderList();
+      if (tabName === 'peliculas') loadItems();
+    }
+
+    function initTabs() {
+      const path = window.location.pathname || '/';
+      const tab = PATH_TO_TAB[path] || 'resumen';
+      switchTab(tab);
+      if (TAB_PATHS[tab] && path !== TAB_PATHS[tab]) history.replaceState(null, '', TAB_PATHS[tab]);
+      document.querySelectorAll('.tabs a').forEach(a => {
+        a.addEventListener('click', (e) => {
+          e.preventDefault();
+          const tabName = a.dataset.tab;
+          switchTab(tabName);
+          history.pushState(null, '', TAB_PATHS[tabName] || '/resumen');
+        });
+      });
+      document.querySelectorAll('#quick-access a').forEach(a => {
+        a.addEventListener('click', (e) => {
+          e.preventDefault();
+          const tabName = a.dataset.tab;
+          if (!tabName) return;
+          switchTab(tabName);
+          history.pushState(null, '', TAB_PATHS[tabName] || '/resumen');
+        });
+      });
+      window.addEventListener('popstate', () => {
+        const p = window.location.pathname || '/';
+        switchTab(PATH_TO_TAB[p] || 'resumen');
+      });
+    }
+
+    async function loadStats() {
+      try {
+        const s = await api('/api/stats');
+        const total = s.total || 0, pending = s.pending || 0, downloaded = s.downloaded || 0, failed = s.failed || 0;
+        statsEl.className = 'stats';
+        statsEl.innerHTML = `
+          <div class="stat"><span>Total</span><strong>${total}</strong></div>
+          <div class="stat"><span>Pendientes</span><strong>${pending}</strong></div>
+          <div class="stat"><span>Descargados</span><strong>${downloaded}</strong></div>
+          <div class="stat"><span>Fallidos</span><strong>${failed}</strong></div>`;
+        const chartWrap = document.getElementById('dashboard-chart-wrap');
+        const chartEl = document.getElementById('dashboard-chart');
+        const legendEl = document.getElementById('dashboard-legend');
+        if (chartWrap && chartEl && legendEl && total > 0) {
+          const pctP = (pending / total) * 100, pctD = (downloaded / total) * 100, pctF = (failed / total) * 100;
+          chartEl.innerHTML = `
+            <span class="seg-pending" style="width:${pctP}%"></span>
+            <span class="seg-downloaded" style="width:${pctD}%"></span>
+            <span class="seg-failed" style="width:${pctF}%"></span>`;
+          legendEl.innerHTML = `
+            <span><span class="dot seg-pending"></span> Pendientes (${pending})</span>
+            <span><span class="dot seg-downloaded"></span> Descargados (${downloaded})</span>
+            <span><span class="dot seg-failed"></span> Fallidos (${failed})</span>`;
+          chartWrap.style.display = 'block';
+        } else if (chartWrap) chartWrap.style.display = 'none';
+        const qaDesc = document.getElementById('qa-descargas');
+        const qaPel = document.getElementById('qa-peliculas');
+        if (qaDesc) qaDesc.textContent = pending ? `(${pending})` : '';
+        if (qaPel) qaPel.textContent = total ? `(${total})` : '';
+      } catch (_) { statsEl.innerHTML = '—'; }
+    }
+
+    async function loadResumenDownloading() {
+      if (!resumenDownloadingEl) return;
+      try {
+        const progress = await api('/api/download-progress');
+        const active = Object.entries(progress).filter(([, p]) => p && (p.status === 'downloading' || p.status === 'paused'));
+        if (active.length === 0) {
+          resumenDownloadingEl.className = 'resumen-downloading';
+          resumenDownloadingEl.innerHTML = '<span class="none">Ninguna descarga en curso. Siguen en segundo plano aunque cierres la pestaña.</span>';
+          return;
+        }
+        resumenDownloadingEl.className = 'resumen-downloading';
+        resumenDownloadingEl.innerHTML = '<p style="margin:0 0 0.5rem; font-size:0.85rem; color:var(--muted);">Siguen en segundo plano. Puedes pausar o detener desde <a href="/descargas">Descargas</a>.</p><ul>' + active.map(([id, p]) => {
+          const pct = p.percent != null ? p.percent : 0;
+          const name = (p.name || id).substring(0, 50);
+          const st = p.status === 'paused' ? ' (pausado)' : '';
+          return `<li>${p.status === 'paused' ? 'Pausado' : 'Descargando'} ${pct}% — ${escapeHtml(name)}${st}</li>`;
+        }).join('') + '</ul>';
+      } catch (_) {
+        resumenDownloadingEl.className = 'resumen-downloading';
+        resumenDownloadingEl.innerHTML = '<span class="none">No se pudo comprobar.</span>';
+      }
+    }
+
+    async function loadLibraries() {
+      try {
+        const libs = await api('/api/libraries');
+        librariesCache = libs;
+        const movieLibs = libs.filter(l => (l.collectionType || '').toLowerCase() === 'movies');
+        filterLib.innerHTML = '<option value="">Todas</option>' + movieLibs.map(l => `<option value="${l.id}">${l.name || l.id}</option>`).join('');
+      } catch (_) {}
+    }
+
+    async function loadItems() {
+      let url = '/api/items?limit=1000';
+      if (filterLib.value) url += '&library_id=' + encodeURIComponent(filterLib.value);
+      if (filterStatus.value) url += '&status=' + encodeURIComponent(filterStatus.value);
+      try {
+        const items = await api(url);
+        const completed = clearDownloadQueueFromItems(items);
+        if (completed.length) showToast(completed.length === 1 ? 'Descargado: ' + completed[0] : completed.length + ' descargas completadas', 'success');
+        itemsBody.innerHTML = items.length ? items.map(it => {
+          const d = getDisplayState(it);
+          const displayName = getItemDisplayName(it);
+          const year = it.ProductionYear != null ? String(it.ProductionYear) : '';
+          const searchKey = normSearch(displayName) + ' ' + normSearch(year);
+          const showBtn = d.btnText && (d.badge === 'pending' || d.badge === 'failed' || d.badge === 'queued' || d.badge === 'downloading');
+          const sid = shortId(it.Id);
+          return `<tr data-name="${escapeHtml(searchKey)}" data-item-id="${escapeHtml(it.Id)}">
+            <td>${escapeHtml(displayName)}</td>
+            <td>${it.ProductionYear || '—'}</td>
+            <td><code class="id-cell" title="${escapeHtml(it.Id || '')}">${escapeHtml(sid)}</code></td>
+            <td>${escapeHtml(it.library_name || '—')}</td>
+            <td><span class="badge ${d.badge}">${d.badgeText}</span></td>
+            <td>${showBtn ? `<button type="button" class="small btn-dl ${d.btnDisabled ? 'downloading' : ''}" data-id="${escapeHtml(it.Id)}" ${d.btnDisabled ? 'disabled' : ''}>${d.btnText}</button>` : ''}</td>
+          </tr>`;
+        }).join('') : '<tr><td colspan="6">Sin ítems</td></tr>';
+        bindDownloadButtons(itemsBody);
+      } catch (_) {
+        itemsBody.innerHTML = '<tr><td colspan="6">Error al cargar</td></tr>';
+      }
+    }
+
+    function renderDownloadsNowSection(progress) {
+      const wrap = document.getElementById('downloadsNowWrap');
+      const card = document.getElementById('downloadsNowCard');
+      if (!wrap || !card) return;
+      const active = Object.entries(progress || {}).filter(([, p]) => p && (p.status === 'downloading' || p.status === 'paused'));
+      if (active.length === 0) {
+        card.style.display = 'none';
+        return;
+      }
+      card.style.display = 'block';
+      wrap.innerHTML = '<ul class="downloads-now-list">' + active.map(([id, p]) => {
+        const pct = p.percent != null ? p.percent : 0;
+        const name = (p.name || id).substring(0, 80);
+        const eta = formatEta(p);
+        const isPaused = p.status === 'paused';
+        return `<li class="downloads-now-item" data-id="${escapeHtml(id)}">
+          <div class="downloads-now-info">
+            <span class="downloads-now-name">${escapeHtml(name)}</span>
+            <span class="downloads-now-pct">${pct}%</span>
+            ${eta ? `<span class="downloads-now-eta">${escapeHtml(eta)}</span>` : ''}
+          </div>
+          <div class="downloads-now-bar"><div class="downloads-now-bar-fill" style="width:${pct}%"></div></div>
+          <div class="downloads-now-actions">
+            <button type="button" class="btn small ${isPaused ? 'primary' : 'secondary'}" data-action="${isPaused ? 'resume' : 'pause'}" data-id="${escapeHtml(id)}">${isPaused ? 'Reanudar' : 'Pausar'}</button>
+            <button type="button" class="btn small secondary" data-action="stop" data-id="${escapeHtml(id)}">Detener</button>
+          </div>
+        </li>`;
+      }).join('') + '</ul>';
+      wrap.querySelectorAll('[data-action]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.id;
+          const action = btn.dataset.action;
+          if (!id || !action) return;
+          try {
+            await api('/api/download/' + encodeURIComponent(id) + '/' + action, { method: 'POST' });
+            showToast(action === 'stop' ? 'Descarga detenida.' : action === 'pause' ? 'Descarga pausada.' : 'Descarga reanudada.', 'info');
+            loadStats();
+            loadDownloadsPanels();
+          } catch (e) {
+            showToast((e && e.message) || 'Error', 'error');
+          }
+        });
+      });
+    }
+
+    async function loadDownloadsPanels() {
+      try {
+        const [pending, failed, downloaded, progress] = await Promise.all([
+          api('/api/items?status=pending&limit=500'),
+          api('/api/items?status=failed&limit=200'),
+          api('/api/items?status=downloaded&limit=200'),
+          api('/api/download-progress')
+        ]);
+        downloadsData = { pending, failed, downloaded };
+        downloadProgress = progress || {};
+        const all = [...pending, ...failed, ...downloaded];
+        const completed = clearDownloadQueueFromItems(all);
+        if (completed.length) showToast(completed.length === 1 ? 'Descargado: ' + completed[0] : completed.length + ' descargas completadas', 'success');
+        renderDownloadsNowSection(downloadProgress);
+        renderDownloadsPanel();
+      } catch (_) {
+        document.getElementById('downloads-table').innerHTML = 'Error al cargar';
+        document.getElementById('downloads-table').className = '';
+      }
+    }
+
+    function initDownloadsPanel() {
+      document.querySelectorAll('#panel-descargas .sub-tabs a').forEach(a => {
+        a.addEventListener('click', (e) => {
+          e.preventDefault();
+          const tab = a.dataset.subtab;
+          if (!tab || tab === downloadSubTab) return;
+          downloadSubTab = tab;
+          downloadPage = 1;
+          document.querySelectorAll('#panel-descargas .sub-tabs a').forEach(x => x.classList.remove('active'));
+          a.classList.add('active');
+          renderDownloadsPanel();
+        });
+      });
+      document.getElementById('downloadPageSize')?.addEventListener('change', () => {
+        downloadPageSize = document.getElementById('downloadPageSize').value;
+        downloadPage = 1;
+        renderDownloadsPanel();
+      });
+      document.getElementById('searchDownloads')?.addEventListener('input', () => {
+        downloadSearch = (document.getElementById('searchDownloads').value || '').trim();
+        downloadPage = 1;
+        renderDownloadsPanel();
+      });
+    }
+
+    async function loadFolderList() {
+      const container = document.getElementById('folderList');
+      try {
+        const libs = await api('/api/libraries');
+        container.className = 'folder-grid';
+        const typeLabel = (t) => { const s = (t || '').toLowerCase(); if (s === 'movies') return 'Películas'; if (s === 'tvshows') return 'Series'; return t || '—'; };
+        container.innerHTML = libs.length ? libs.map(l => `
+          <div class="folder-card" data-library-id="${escapeHtml(l.id)}" data-library-name="${escapeHtml(l.name || l.id)}" data-collection-type="${escapeHtml((l.collectionType || ''))}">
+            <div class="name">${escapeHtml(l.name || l.id)}</div>
+            <div class="meta">${typeLabel(l.collectionType)}</div>
+          </div>`).join('') : '<p class="empty-msg">Sin bibliotecas. Usa "Agregar por URL" si falta alguna.</p>';
+        container.querySelectorAll('.folder-card').forEach(card => {
+          card.addEventListener('click', () => loadFolderContent(card));
+        });
+        // Restaurar carpeta desde la URL al cargar (ej. /carpetas?carpeta=xxx&tipo=movies)
+        if (window.location.pathname === '/carpetas' || window.location.pathname.endsWith('/carpetas')) {
+          const params = new URLSearchParams(window.location.search);
+          const carpetaId = params.get('carpeta');
+          if (carpetaId && libs.length) {
+            const card = container.querySelector('.folder-card[data-library-id="' + CSS.escape(carpetaId) + '"]');
+            if (card) loadFolderContent(card);
+          } else {
+            document.querySelectorAll('#folderList .folder-card').forEach(c => c.classList.remove('selected'));
+            const contentCard = document.getElementById('folderContentCard');
+            if (contentCard) contentCard.style.display = 'none';
+          }
+        }
+      } catch (_) {
+        container.innerHTML = 'Error al cargar';
+      }
+    }
+
+    function renderFolderContentPage() {
+      const wrap = document.getElementById('folderContentTableWrap');
+      const paginationEl = document.getElementById('folderContentPagination');
+      const toolbar = document.getElementById('folderContentToolbar');
+      const breadcrumb = document.getElementById('folderBreadcrumb');
+      if (!wrap) return;
+      if (folderViewMode === 'seasons') {
+        if (breadcrumb) breadcrumb.innerHTML = `Serie: <span>${escapeHtml(currentSeriesName || '')}</span> — <a href="#" id="breadcrumbBackToFolder">Volver a la carpeta</a>`;
+        document.getElementById('breadcrumbBackToFolder')?.addEventListener('click', (e) => { e.preventDefault(); folderViewMode = 'folder'; folderContentPage = 1; renderFolderContentPage(); });
+        if (folderContentSeasons.length === 0) {
+          wrap.innerHTML = '<p class="empty-msg">No hay temporadas.</p>';
+        } else {
+          const seasonCards = folderContentSeasons.map(s => {
+            const name = s.Name || ('Temporada ' + (s.IndexNumber != null ? s.IndexNumber : s.Id));
+            const id = s.Id || '';
+            const count = s.ChildCount != null ? s.ChildCount : '';
+            return `<div class="folder-card season-card" data-season-id="${escapeHtml(id)}" data-season-name="${escapeHtml(name)}" style="cursor:pointer; padding:1rem; margin-bottom:0.5rem;">
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
+                <strong>${escapeHtml(name)}</strong>
+                ${count !== '' ? `<span class="badge pending">${count} episodios</span>` : ''}
+                <button type="button" class="small btn secondary btn-season-episodes" data-season-id="${escapeHtml(id)}" data-season-name="${escapeHtml(name)}">Ver episodios</button>
+              </div>
+            </div>`;
+          }).join('');
+          wrap.innerHTML = '<p class="config-back" style="margin-bottom:0.5rem;"><a href="#" id="linkBackToSeasons">← Volver a la carpeta</a></p><p style="margin-bottom:0.75rem;"><button type="button" class="btn" id="btnDownloadAllSeries">Descargar toda la serie</button> <span class="setup-small" style="color:var(--muted);">Encola todos los episodios; se descargan en segundo plano.</span></p><div id="seasonsList" class="folder-grid" style="display:block;">' + seasonCards + '</div>';
+          document.getElementById('linkBackToSeasons')?.addEventListener('click', (e) => { e.preventDefault(); folderViewMode = 'folder'; folderContentPage = 1; renderFolderContentPage(); });
+          document.getElementById('btnDownloadAllSeries')?.addEventListener('click', async () => {
+            if (!currentSeriesId || !currentFolderLibraryId) return;
+            const btn = document.getElementById('btnDownloadAllSeries');
+            if (btn) btn.disabled = true;
+            const url = '/api/items/' + encodeURIComponent(currentSeriesId) + '/download-all';
+            const body = JSON.stringify({ library_id: currentFolderLibraryId, library_name: currentFolderLibraryName || '' });
+            try {
+              const r = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: body,
+                credentials: 'same-origin'
+              });
+              const data = await r.json().catch(() => ({}));
+              if (!r.ok) throw new Error(data.error || r.statusText || 'Error');
+              showToast('Serie encolada. Los episodios se descargan en segundo plano.', 'success');
+              loadStats(); loadDownloadsPanels();
+            } catch (e) {
+              showToast((e && e.message) || 'Error al encolar', 'error');
+            } finally {
+              if (btn) btn.disabled = false;
+            }
+          });
+          wrap.querySelectorAll('.btn-season-episodes').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+              e.stopPropagation();
+              const seasonId = btn.dataset.seasonId;
+              const seasonName = btn.dataset.seasonName || 'Temporada';
+              if (!seasonId || !currentFolderLibraryId) return;
+              wrap.innerHTML = '<p class="empty-msg">Cargando episodios…</p>';
+              try {
+                const libName = currentFolderLibraryName || '';
+                const episodes = await api('/api/items/' + encodeURIComponent(seasonId) + '/episodes?library_id=' + encodeURIComponent(currentFolderLibraryId) + (libName ? '&library_name=' + encodeURIComponent(libName) : '') + '&parent_type=season');
+                folderContentEpisodes = episodes || [];
+                folderViewMode = 'episodes';
+                currentSeasonId = seasonId;
+                currentSeasonName = seasonName;
+                folderContentPage = 1;
+                const progress = await api('/api/download-progress');
+                downloadProgress = progress || {};
+                renderFolderContentPage();
+                showToast('Episodios cargados. Puedes descargar cada uno.', 'info');
+              } catch (err) {
+                showToast((err && err.message) || 'Error al cargar episodios', 'error');
+                wrap.innerHTML = '<p class="empty-msg" style="color:var(--danger);">Error al cargar episodios.</p>';
+              }
+            });
+          });
+        }
+        if (toolbar) toolbar.style.display = 'none';
+        if (paginationEl) paginationEl.style.display = 'none';
+        return;
+      }
+      if (folderViewMode === 'episodes') {
+        if (folderContentEpisodes.length === 0) {
+          wrap.innerHTML = '<p class="empty-msg">Cargando episodios…</p>';
+        } else {
+          const searchQ = normSearch(document.getElementById('searchFolderContent')?.value);
+          let filtered = searchQ ? folderContentEpisodes.filter(it => (normSearch(it.Name || '') + ' ' + normSearch(it.ProductionYear != null ? String(it.ProductionYear) : '')).includes(searchQ)) : folderContentEpisodes;
+          const total = filtered.length;
+          const pageSize = Math.max(1, parseInt(folderContentPageSize, 10) || 10);
+          const totalPages = Math.max(1, Math.ceil(total / pageSize));
+          const page = Math.max(1, Math.min(folderContentPage, totalPages));
+          folderContentPage = page;
+          const start = (page - 1) * pageSize;
+          const pageItems = filtered.slice(start, start + pageSize);
+          wrap.innerHTML = '<p class="config-back" style="margin-bottom:0.75rem;"><a href="#" id="linkBackToSeasonsView">← Volver a temporadas</a></p>' + renderItemsTable(pageItems);
+          bindDownloadButtons(wrap);
+          document.getElementById('linkBackToSeasonsView')?.addEventListener('click', (e) => {
+            e.preventDefault();
+            folderViewMode = 'seasons';
+            folderContentPage = 1;
+            renderFolderContentPage();
+          });
+          wrap.querySelectorAll('.btn-control[data-action]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+              const id = btn.dataset.id, action = btn.dataset.action;
+              if (!id || !action) return;
+              try {
+                await api('/api/download/' + encodeURIComponent(id) + '/' + action, { method: 'POST' });
+                showToast(action === 'stop' ? 'Descarga detenida.' : action === 'pause' ? 'Pausada.' : 'Reanudada.', 'info');
+                loadStats(); loadDownloadsPanels();
+                const progress = await api('/api/download-progress');
+                downloadProgress = progress || {};
+                renderFolderContentPage();
+              } catch (e) { showToast((e && e.message) || 'Error', 'error'); }
+            });
+          });
+        }
+        if (breadcrumb) breadcrumb.innerHTML = `Serie: <span>${escapeHtml(currentSeriesName || '')}</span> → <span>${escapeHtml(currentSeasonName || '')}</span> — <a href="#" id="breadcrumbBackToSeasons">Volver a temporadas</a>`;
+        document.getElementById('breadcrumbBackToSeasons')?.addEventListener('click', (e) => { e.preventDefault(); folderViewMode = 'seasons'; folderContentPage = 1; renderFolderContentPage(); });
+        if (toolbar) toolbar.style.display = folderContentEpisodes.length ? 'flex' : 'none';
+        if (paginationEl) {
+          const total = folderContentEpisodes.length;
+          const pageSize = Math.max(1, parseInt(folderContentPageSize, 10) || 10);
+          const totalPages = Math.max(1, Math.ceil(total / pageSize));
+          paginationEl.style.display = totalPages <= 1 && total <= pageSize ? 'none' : 'flex';
+          paginationEl.innerHTML = totalPages <= 1 ? '' : `
+            <button type="button" class="btn secondary small" id="folderContentPrev" ${folderContentPage <= 1 ? 'disabled' : ''}>Anterior</button>
+            <span class="page-num">Página ${folderContentPage} de ${totalPages}</span>
+            <span style="color:var(--muted)">(${total} episodios)</span>
+            <button type="button" class="btn secondary small" id="folderContentNext" ${folderContentPage >= totalPages ? 'disabled' : ''}>Siguiente</button>`;
+          document.getElementById('folderContentPrev')?.addEventListener('click', () => { if (folderContentPage > 1) { folderContentPage--; renderFolderContentPage(); } });
+          document.getElementById('folderContentNext')?.addEventListener('click', () => { if (folderContentPage < totalPages) { folderContentPage++; renderFolderContentPage(); } });
+        }
+        return;
+      }
+      if (folderContentItems.length === 0) {
+        wrap.innerHTML = '<p class="empty-msg">Ningún ítem</p>';
+        if (toolbar) toolbar.style.display = 'none';
+        if (paginationEl) paginationEl.style.display = 'none';
+        return;
+      }
+      const searchQ = normSearch(document.getElementById('searchFolderContent')?.value);
+      let filtered = searchQ ? folderContentItems.filter(it => (normSearch(it.Name || '') + ' ' + normSearch(it.ProductionYear != null ? String(it.ProductionYear) : '')).includes(searchQ)) : folderContentItems;
+      const total = filtered.length;
+      const pageSize = Math.max(1, parseInt(folderContentPageSize, 10) || 10);
+      const totalPages = Math.max(1, Math.ceil(total / pageSize));
+      const page = Math.max(1, Math.min(folderContentPage, totalPages));
+      folderContentPage = page;
+      const start = (page - 1) * pageSize;
+      const pageItems = filtered.slice(start, start + pageSize);
+      const folderContext = currentFolderLibraryId ? { libraryId: currentFolderLibraryId, libraryName: currentFolderLibraryName || '' } : null;
+      wrap.innerHTML = renderItemsTable(pageItems, true, folderContext);
+      bindDownloadButtons(wrap);
+      wrap.querySelectorAll('.btn-episodes').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const seriesId = btn.dataset.seriesId;
+          const seriesName = btn.dataset.seriesName || 'Serie';
+          const libraryId = btn.dataset.libraryId;
+          if (!seriesId || !libraryId) return;
+          const wrapEl = document.getElementById('folderContentTableWrap');
+          if (wrapEl) wrapEl.innerHTML = '<p class="empty-msg">Cargando temporadas…</p>';
+          try {
+            const seasons = await api('/api/items/' + encodeURIComponent(seriesId) + '/seasons');
+            folderContentSeasons = seasons || [];
+            folderViewMode = 'seasons';
+            currentSeriesId = seriesId;
+            currentSeriesName = seriesName;
+            folderContentPage = 1;
+            renderFolderContentPage();
+            showToast('Selecciona una temporada para ver y descargar episodios.', 'info');
+          } catch (e) {
+            showToast((e && e.message) || 'Error al cargar temporadas', 'error');
+            if (wrapEl) wrapEl.innerHTML = '<p class="empty-msg" style="color:var(--danger);">Error al cargar temporadas.</p>';
+          }
+        });
+      });
+      wrap.querySelectorAll('.btn-download-all-series').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const seriesId = btn.dataset.seriesId;
+          const libraryId = btn.dataset.libraryId;
+          const libraryName = btn.dataset.libraryName || '';
+          if (!seriesId || !libraryId) return;
+          btn.disabled = true;
+          const url = '/api/items/' + encodeURIComponent(seriesId) + '/download-all';
+          try {
+            const r = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ library_id: libraryId, library_name: libraryName }),
+              credentials: 'same-origin'
+            });
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(data.error || r.statusText || 'Error');
+            showToast('Serie encolada. Los episodios se descargan en segundo plano.', 'success');
+            loadStats();
+            loadDownloadsPanels();
+          } catch (e) {
+            showToast((e && e.message) || 'Error al encolar', 'error');
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+      wrap.querySelectorAll('.btn-control[data-action]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.id, action = btn.dataset.action;
+          if (!id || !action) return;
+          try {
+            await api('/api/download/' + encodeURIComponent(id) + '/' + action, { method: 'POST' });
+            showToast(action === 'stop' ? 'Descarga detenida.' : action === 'pause' ? 'Pausada.' : 'Reanudada.', 'info');
+            loadStats();
+            loadDownloadsPanels();
+            const progress = await api('/api/download-progress');
+            downloadProgress = progress || {};
+            renderFolderContentPage();
+          } catch (e) { showToast((e && e.message) || 'Error', 'error'); }
+        });
+      });
+      if (breadcrumb) breadcrumb.innerHTML = `Carpeta: <span>${escapeHtml(currentFolderLibraryName || '')}</span>`;
+      if (toolbar) toolbar.style.display = 'flex';
+      if (paginationEl) {
+        paginationEl.style.display = totalPages <= 1 && total <= pageSize ? 'none' : 'flex';
+        paginationEl.innerHTML = totalPages <= 1 ? '' : `
+          <button type="button" class="btn secondary small" id="folderContentPrev" ${page <= 1 ? 'disabled' : ''}>Anterior</button>
+          <span class="page-num">Página ${page} de ${totalPages}</span>
+          <span style="color:var(--muted)">(${total} ítems)</span>
+          <button type="button" class="btn secondary small" id="folderContentNext" ${page >= totalPages ? 'disabled' : ''}>Siguiente</button>`;
+        document.getElementById('folderContentPrev')?.addEventListener('click', () => { if (folderContentPage > 1) { folderContentPage--; renderFolderContentPage(); } });
+        document.getElementById('folderContentNext')?.addEventListener('click', () => { if (folderContentPage < totalPages) { folderContentPage++; renderFolderContentPage(); } });
+      }
+    }
+
+    async function loadFolderContent(cardOrId, libraryName) {
+      const libraryId = typeof cardOrId === 'object' ? cardOrId.dataset.libraryId : cardOrId;
+      const name = typeof cardOrId === 'object' ? cardOrId.dataset.libraryName : (libraryName || '');
+      const collectionType = typeof cardOrId === 'object' ? (cardOrId.dataset.collectionType || 'movies') : 'movies';
+      document.querySelectorAll('#folderList .folder-card').forEach(c => c.classList.remove('selected'));
+      if (typeof cardOrId === 'object') cardOrId.classList.add('selected');
+      const contentCard = document.getElementById('folderContentCard');
+      const breadcrumb = document.getElementById('folderBreadcrumb');
+      const content = document.getElementById('folderContent');
+      const paginationEl = document.getElementById('folderContentPagination');
+      const toolbar = document.getElementById('folderContentToolbar');
+      contentCard.style.display = 'block';
+      breadcrumb.innerHTML = `Carpeta: <span>${escapeHtml(name)}</span>`;
+      content.innerHTML = 'Cargando…';
+      content.className = 'loading';
+      if (toolbar) toolbar.style.display = 'none';
+      if (paginationEl) paginationEl.style.display = 'none';
+      const unsupported = ['playlists', 'playlist', 'music', 'books', 'photos', 'mixed'];
+      const ctLower = (collectionType || '').toLowerCase();
+      if (unsupported.includes(ctLower) || !libraryId) {
+        content.className = '';
+        content.innerHTML = '<p class="empty-msg" style="color: var(--muted);">Esta biblioteca (listas, música, etc.) no admite listar contenido aquí. Usa solo bibliotecas de Películas o Series.</p>';
+        return;
+      }
+      // Persistir carpeta en la URL para poder volver más tarde con la misma
+      const url = new URL(window.location.href);
+      url.pathname = '/carpetas';
+      url.searchParams.set('carpeta', libraryId);
+      url.searchParams.set('tipo', collectionType || 'movies');
+      window.history.pushState({ carpeta: libraryId, tipo: collectionType }, '', url.toString());
+      try {
+        const [items, progress] = await Promise.all([
+          api('/api/libraries/' + encodeURIComponent(libraryId) + '/items-remote?collectionType=' + encodeURIComponent(collectionType)),
+          api('/api/download-progress')
+        ]);
+        downloadProgress = progress || {};
+        const completed = clearDownloadQueueFromItems(items);
+        if (completed.length) showToast(completed.length === 1 ? 'Descargado: ' + completed[0] : completed.length + ' descargas completadas', 'success');
+        else if (items && items.length) showToast('Contenido actualizado. Los ítems están en Descargas (pendientes). Puedes iniciar descargas desde aquí.', 'info');
+        folderContentItems = items || [];
+        folderContentPage = 1;
+        folderViewMode = 'folder';
+        currentFolderLibraryId = libraryId;
+        currentFolderLibraryName = name;
+        loadStats();
+        folderContentPageSize = parseInt(document.getElementById('folderContentPageSize')?.value, 10) || 10;
+        content.className = '';
+        content.innerHTML = '<div id="folderContentTableWrap"></div>';
+        renderFolderContentPage();
+      } catch (e) {
+        const msg = (e && e.message) ? String(e.message) : '';
+        content.className = '';
+        content.innerHTML = '<p class="empty-msg" style="color: var(--danger);">Error al cargar el contenido.' + (msg ? ' ' + escapeHtml(msg) : '') + '</p><p style="margin-top: 0.5rem;"><button type="button" class="btn secondary small" id="btnRetryFolderContent">Reintentar</button></p>';
+        document.getElementById('btnRetryFolderContent')?.addEventListener('click', () => {
+          const sel = document.querySelector('#folderList .folder-card.selected');
+          if (sel) loadFolderContent(sel);
+        });
+      }
+    }
+
+    function updateRowState(btn, state) {
+      if (!btn) return;
+      const row = btn.closest('tr');
+      if (!row) return;
+      const badge = row.querySelector('.badge');
+      const label = state === 'queued' ? 'En cola' : 'Descargando…';
+      const badgeClass = state === 'queued' ? 'queued' : 'downloading';
+      if (badge) { badge.textContent = label; badge.className = 'badge ' + badgeClass; }
+      btn.textContent = label;
+      btn.classList.add('downloading');
+      btn.disabled = true;
+    }
+
+    async function downloadOne(id) {
+      const btns = document.querySelectorAll('.panel.active .btn-dl');
+      const btn = Array.from(btns).find(b => b.dataset.id === id);
+      const row = btn ? btn.closest('tr') : null;
+      const itemName = row ? (row.querySelector('td') && row.querySelector('td').textContent) : '';
+      progressDoneSeen.delete(id);
+      downloadQueue[id] = { state: 'queued', startedAt: Date.now(), name: itemName };
+      startProgressPolling();
+      updateRowState(btn, 'queued');
+      const toDownloading = setTimeout(() => {
+        if (downloadQueue[id]) {
+          downloadQueue[id].state = 'downloading';
+          updateRowState(btn, 'downloading');
+        }
+      }, 2000);
+      try {
+        await api('/api/download/' + encodeURIComponent(id), { method: 'POST' });
+        showToast('Descarga iniciada. Aparece en la lista de Descargas.', 'info');
+        loadStats();
+        loadDownloadsPanels();
+        clearTimeout(toDownloading);
+      } catch (e) {
+        clearTimeout(toDownloading);
+        delete downloadQueue[id];
+        if (btn) { btn.textContent = 'Descargar'; btn.classList.remove('downloading'); btn.disabled = false; }
+        const badge = row ? row.querySelector('.badge') : null;
+        if (badge) { badge.textContent = 'Pendiente'; badge.className = 'badge pending'; }
+        showToast(e.message || 'Error', 'error');
+      }
+    }
+
+    document.getElementById('btnRefresh').addEventListener('click', async () => {
+      try { await api('/api/refresh', { method: 'POST' }); showToast('Actualización de BD iniciada.', 'info'); } catch (e) { showToast(e.message, 'error'); }
+    });
+    document.getElementById('btnScan').addEventListener('click', async () => {
+      try { await api('/api/scan', { method: 'POST' }); showToast('Escaneo de carpeta iniciado.', 'info'); } catch (e) { showToast(e.message, 'error'); }
+    });
+    document.getElementById('btnFullSync').addEventListener('click', async () => {
+      try { await api('/api/full-sync', { method: 'POST' }); showToast('Flujo completo iniciado.', 'info'); } catch (e) { showToast(e.message, 'error'); }
+    });
+    document.getElementById('btnReloadItems').addEventListener('click', () => { loadItems(); loadStats(); });
+    document.getElementById('btnRefreshCarpetas').addEventListener('click', async () => {
+      try {
+        await api('/api/refresh', { method: 'POST' });
+        showToast('Actualizando BD y listado de carpetas…', 'info');
+        loadFolderList();
+        loadStats();
+      } catch (e) { showToast(e.message || 'Error', 'error'); }
+    });
+    document.getElementById('btnRefreshFolderContent').addEventListener('click', () => {
+      const sel = document.querySelector('#folderList .folder-card.selected');
+      if (sel) loadFolderContent(sel);
+      else showToast('Selecciona una carpeta primero.', 'info');
+    });
+    function doAddLibraryByUrl() {
+      const input = document.getElementById('inputLibraryUrl');
+      const url = (input && input.value || '').trim();
+      if (!url) { showToast('Escribe la URL de la biblioteca de Jellyfin.', 'error'); return; }
+      api('/api/libraries/from-url', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) })
+        .then(res => {
+          showToast(res.library_name ? `Biblioteca "${res.library_name}" agregada (${res.items_count || 0} ítems).` : 'Biblioteca agregada.', 'success');
+          if (input) input.value = '';
+          loadFolderList();
+          loadStats();
+        })
+        .catch(e => { showToast(e.message || 'URL no válida o biblioteca no encontrada.', 'error'); });
+    }
+    document.getElementById('btnAddLibraryUrl').addEventListener('click', doAddLibraryByUrl);
+    document.getElementById('inputLibraryUrl').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); doAddLibraryByUrl(); }
+    });
+    filterLib.addEventListener('change', loadItems);
+    filterStatus.addEventListener('change', loadItems);
+
+    function initConfigPage() {
+      if (configPageInitialized) return;
+      configPageInitialized = true;
+      document.getElementById('linkConfigBack')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        history.replaceState(null, '', '/resumen');
+        hideConfigPage();
+        main.style.display = 'block';
+        initTabs();
+        switchTab('resumen');
+      });
+      document.querySelector('#configPage .config-actions a[href="/resumen"]')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        history.replaceState(null, '', '/resumen');
+        hideConfigPage();
+        main.style.display = 'block';
+        initTabs();
+        switchTab('resumen');
+      });
+      document.getElementById('configVerifyServer')?.addEventListener('click', async () => {
+        const server = (document.getElementById('configServer')?.value || '').trim().replace(/\/+$/, '');
+        const msgEl = document.getElementById('configVerifyMsg');
+        if (!server) { if (msgEl) { msgEl.textContent = 'Escribe la URL del servidor.'; msgEl.className = 'config-msg err'; } return; }
+        const btn = document.getElementById('configVerifyServer');
+        btn.disabled = true;
+        if (msgEl) { msgEl.textContent = 'Comprobando…'; msgEl.className = 'config-msg'; }
+        try {
+          const r = await fetch('/api/setup/verify-server?server=' + encodeURIComponent(server));
+          const data = await r.json().catch(() => ({}));
+          if (r.ok && data.ok) { if (msgEl) { msgEl.textContent = 'Servidor válido.'; msgEl.className = 'config-msg ok'; } }
+          else { if (msgEl) { msgEl.textContent = data.error || 'No válido'; msgEl.className = 'config-msg err'; } }
+        } catch (e) { if (msgEl) { msgEl.textContent = e.message || 'Error'; msgEl.className = 'config-msg err'; } }
+        finally { btn.disabled = false; }
+      });
+      document.getElementById('configSave')?.addEventListener('click', async () => {
+        const server = (document.getElementById('configServer')?.value || '').trim().replace(/\/+$/, '');
+        const localDir = (document.getElementById('configLocalDir')?.value || '').trim();
+        const msgEl = document.getElementById('configSaveMsg');
+        if (!server && !localDir) { if (msgEl) { msgEl.textContent = 'Indica al menos servidor o ruta.'; msgEl.className = 'config-msg err'; } return; }
+        const btn = document.getElementById('configSave');
+        btn.disabled = true;
+        if (msgEl) msgEl.textContent = '';
+        try {
+          await api('/api/setup/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server: server || undefined, local_dir: localDir || undefined }) });
+          await loadSetupStatus();
+          if (msgEl) { msgEl.textContent = 'Cambios guardados.'; msgEl.className = 'config-msg ok'; }
+          showToast('Configuración guardada.', 'success');
+        } catch (e) {
+          if (msgEl) { msgEl.textContent = e.message || 'Error al guardar'; msgEl.className = 'config-msg err'; }
+        } finally { btn.disabled = false; }
+      });
+      document.getElementById('configJfLogin')?.addEventListener('click', async () => {
+        const server = (document.getElementById('configServer')?.value || setupStatus.server || '').trim().replace(/\/+$/, '');
+        const username = (document.getElementById('configJfUser')?.value || '').trim();
+        const password = document.getElementById('configJfPassword')?.value || '';
+        const msgEl = document.getElementById('configLoginMsg');
+        if (!server) { if (msgEl) { msgEl.textContent = 'Indica la URL del servidor arriba.'; msgEl.className = 'config-msg err'; } return; }
+        if (!username) { if (msgEl) { msgEl.textContent = 'Usuario obligatorio.'; msgEl.className = 'config-msg err'; } return; }
+        const btn = document.getElementById('configJfLogin');
+        btn.disabled = true;
+        if (msgEl) msgEl.textContent = '';
+        try {
+          await api('/api/setup/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+          await loadSetupStatus();
+          const st = document.getElementById('configSessionStatus');
+          if (st) { st.textContent = 'Conectado a ' + (setupStatus.server || 'Jellyfin'); st.className = 'config-session-status connected'; }
+          if (msgEl) { msgEl.textContent = 'Sesión guardada.'; msgEl.className = 'config-msg ok'; }
+          showToast('Conectado.', 'success');
+        } catch (e) {
+          if (msgEl) { msgEl.textContent = e.message || 'Error'; msgEl.className = 'config-msg err'; }
+        } finally { btn.disabled = false; }
+      });
+      document.getElementById('configQuickConnect')?.addEventListener('click', async () => {
+        const server = (document.getElementById('configServer')?.value || setupStatus.server || '').trim().replace(/\/+$/, '');
+        const msgEl = document.getElementById('configLoginMsg');
+        if (!server) { if (msgEl) { msgEl.textContent = 'Indica la URL del servidor arriba.'; msgEl.className = 'config-msg err'; } return; }
+        const btn = document.getElementById('configQuickConnect');
+        btn.disabled = true;
+        if (msgEl) msgEl.textContent = '';
+        try {
+          const res = await api('/api/setup/quick-connect/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server }) });
+          const codeEl = document.getElementById('configQCCodeValue');
+          const box = document.getElementById('configQCCode');
+          if (codeEl) codeEl.textContent = res.code || '';
+          if (box) box.style.display = 'block';
+          if (quickConnectPollTimer) clearInterval(quickConnectPollTimer);
+          quickConnectPollTimer = setInterval(async () => {
+            try {
+              const poll = await api('/api/setup/quick-connect/poll?server=' + encodeURIComponent(server));
+              if (poll.done) {
+                if (quickConnectPollTimer) { clearInterval(quickConnectPollTimer); quickConnectPollTimer = null; }
+                if (box) box.style.display = 'none';
+                btn.disabled = false;
+                await loadSetupStatus();
+                const st = document.getElementById('configSessionStatus');
+                if (st) { st.textContent = 'Conectado a ' + (setupStatus.server || 'Jellyfin'); st.className = 'config-session-status connected'; }
+                if (msgEl) { msgEl.textContent = 'Sesión guardada.'; msgEl.className = 'config-msg ok'; }
+                showToast('Conectado.', 'success');
+              }
+            } catch (_) {}
+          }, 2000);
+        } catch (e) {
+          if (msgEl) { msgEl.textContent = e.message || 'Error'; msgEl.className = 'config-msg err'; }
+          btn.disabled = false;
+        }
+      });
+    }
+
+    function initWizard() {
+      const w1Submit = document.getElementById('wizard1Submit');
+      const w1Msg = document.getElementById('wizard1Msg');
+      w1Submit?.addEventListener('click', async () => {
+        const username = (document.getElementById('wizardUsername')?.value || '').trim();
+        const password = document.getElementById('wizardPassword')?.value || '';
+        if (!username || !password) {
+          if (w1Msg) { w1Msg.textContent = 'Usuario y contraseña obligatorios.'; w1Msg.className = 'wizard-msg wizard-msg--err'; w1Msg.style.display = 'block'; }
+          return;
+        }
+        w1Submit.disabled = true;
+        if (w1Msg) w1Msg.style.display = 'none';
+        try {
+          const url = authStatus.hasUser ? '/api/auth/login' : '/api/auth/register';
+          const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok) {
+            if (w1Msg) { w1Msg.textContent = 'Correcto.'; w1Msg.className = 'wizard-msg wizard-msg--ok'; w1Msg.style.display = 'block'; }
+            await checkAuthStatus();
+            await loadSetupStatus();
+            setWizardStep(2);
+          } else {
+            if (w1Msg) { w1Msg.textContent = data.error || 'Error'; w1Msg.className = 'wizard-msg wizard-msg--err'; w1Msg.style.display = 'block'; }
+          }
+        } catch (e) {
+          if (w1Msg) { w1Msg.textContent = e.message || 'Error de conexión.'; w1Msg.className = 'wizard-msg wizard-msg--err'; w1Msg.style.display = 'block'; }
+        } finally {
+          w1Submit.disabled = false;
+        }
+      });
+      document.getElementById('wizard2Prev')?.addEventListener('click', () => setWizardStep(1));
+      document.getElementById('wizard2Next')?.addEventListener('click', async () => {
+        const server = (document.getElementById('wizardServer')?.value || '').trim().replace(/\/+$/, '');
+        const msgEl = document.getElementById('wizard2Msg');
+        if (!server) {
+          if (msgEl) { msgEl.textContent = 'Indica la URL del servidor.'; msgEl.className = 'wizard-msg wizard-msg--err'; msgEl.style.display = 'block'; }
+          return;
+        }
+        try {
+          await api('/api/setup/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server }) });
+          setWizardStep(3);
+          if (msgEl) msgEl.style.display = 'none';
+        } catch (e) {
+          if (msgEl) { msgEl.textContent = e.message || 'Error'; msgEl.className = 'wizard-msg wizard-msg--err'; msgEl.style.display = 'block'; }
+        }
+      });
+      document.getElementById('wizardVerifyServer')?.addEventListener('click', async () => {
+        const server = (document.getElementById('wizardServer')?.value || '').trim().replace(/\/+$/, '');
+        const msgEl = document.getElementById('wizard2VerifyMsg');
+        if (!server) { if (msgEl) { msgEl.textContent = 'Escribe la URL.'; msgEl.style.display = 'block'; msgEl.style.color = 'var(--danger)'; } return; }
+        const btn = document.getElementById('wizardVerifyServer');
+        btn.disabled = true;
+        if (msgEl) { msgEl.textContent = 'Comprobando…'; msgEl.style.display = 'block'; msgEl.style.color = 'var(--muted)'; }
+        try {
+          const r = await fetch('/api/setup/verify-server?server=' + encodeURIComponent(server));
+          const data = await r.json().catch(() => ({}));
+          if (r.ok && data.ok) { if (msgEl) { msgEl.textContent = 'Servidor válido.'; msgEl.style.color = 'var(--success)'; } }
+          else { if (msgEl) { msgEl.textContent = data.error || 'No válido'; msgEl.style.color = 'var(--danger)'; } }
+        } catch (e) { if (msgEl) { msgEl.textContent = e.message || 'Error'; msgEl.style.color = 'var(--danger)'; } }
+        finally { btn.disabled = false; }
+      });
+      document.getElementById('wizard3Prev')?.addEventListener('click', () => setWizardStep(2));
+      document.getElementById('wizardQuickConnect')?.addEventListener('click', async () => {
+        const server = (document.getElementById('wizardServer')?.value || setupStatus.server || '').trim().replace(/\/+$/, '');
+        const msgEl = document.getElementById('wizard3Msg');
+        if (!server) { if (msgEl) { msgEl.textContent = 'Indica la URL en el paso 2.'; msgEl.className = 'wizard-msg wizard-msg--err'; msgEl.style.display = 'block'; } return; }
+        const btn = document.getElementById('wizardQuickConnect');
+        btn.disabled = true;
+        if (msgEl) msgEl.style.display = 'none';
+        try {
+          const res = await api('/api/setup/quick-connect/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ server }) });
+          const codeEl = document.getElementById('wizardQCCodeValue');
+          const box = document.getElementById('wizardQCCode');
+          if (codeEl) codeEl.textContent = res.code || '';
+          if (box) box.style.display = 'block';
+          if (quickConnectPollTimer) clearInterval(quickConnectPollTimer);
+          quickConnectPollTimer = setInterval(async () => {
+            try {
+              const poll = await api('/api/setup/quick-connect/poll?server=' + encodeURIComponent(server));
+              if (poll.done) {
+                if (quickConnectPollTimer) { clearInterval(quickConnectPollTimer); quickConnectPollTimer = null; }
+                if (box) box.style.display = 'none';
+                btn.disabled = false;
+                showToast('Conectado.', 'success');
+                setWizardStep(4);
+              }
+            } catch (_) {}
+          }, 2000);
+        } catch (e) {
+          if (msgEl) { msgEl.textContent = e.message || 'Error'; msgEl.className = 'wizard-msg wizard-msg--err'; msgEl.style.display = 'block'; }
+          btn.disabled = false;
+        }
+      });
+      document.getElementById('wizardJfLogin')?.addEventListener('click', async () => {
+        const server = (document.getElementById('wizardServer')?.value || setupStatus.server || '').trim().replace(/\/+$/, '');
+        const username = (document.getElementById('wizardJfUser')?.value || '').trim();
+        const password = document.getElementById('wizardJfPassword')?.value || '';
+        const msgEl = document.getElementById('wizard3Msg');
+        if (!server) { if (msgEl) { msgEl.textContent = 'Indica la URL en el paso 2.'; msgEl.className = 'wizard-msg wizard-msg--err'; msgEl.style.display = 'block'; } return; }
+        if (!username) { if (msgEl) { msgEl.textContent = 'Usuario obligatorio.'; msgEl.className = 'wizard-msg wizard-msg--err'; msgEl.style.display = 'block'; } return; }
+        const btn = document.getElementById('wizardJfLogin');
+        btn.disabled = true;
+        if (msgEl) msgEl.style.display = 'none';
+        try {
+          await api('/api/setup/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+          showToast('Conectado.', 'success');
+          setWizardStep(4);
+        } catch (e) {
+          if (msgEl) { msgEl.textContent = e.message || 'Error'; msgEl.className = 'wizard-msg wizard-msg--err'; msgEl.style.display = 'block'; }
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      document.getElementById('wizard4Prev')?.addEventListener('click', () => setWizardStep(3));
+      document.getElementById('wizard4Finish')?.addEventListener('click', async () => {
+        const localDir = (document.getElementById('wizardLocalDir')?.value || '').trim();
+        const msgEl = document.getElementById('wizard4Msg');
+        if (!localDir) { if (msgEl) { msgEl.textContent = 'Indica la ruta de descargas.'; msgEl.className = 'wizard-msg wizard-msg--err'; msgEl.style.display = 'block'; } return; }
+        try {
+          await api('/api/setup/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ local_dir: localDir }) });
+          showToast('Configuración guardada.', 'success');
+          hideWizard();
+          await checkSession();
+        } catch (e) {
+          if (msgEl) { msgEl.textContent = e.message || 'Error'; msgEl.className = 'wizard-msg wizard-msg--err'; msgEl.style.display = 'block'; }
+        }
+      });
+    }
+
+    document.getElementById('btnLogout')?.addEventListener('click', async () => {
+      try {
+        await fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+      } catch (_) {}
+      sessionMsg.textContent = '';
+      await checkAuthStatus();
+      showWizard(1);
+      document.getElementById('linkInstalar').style.display = 'none';
+      document.getElementById('btnLogout').style.display = 'none';
+    });
+
+    initWizard();
+    checkSession();
+  </script>
+</body>
+</html>

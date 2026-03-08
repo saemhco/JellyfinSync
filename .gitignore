@@ -1,0 +1,6 @@
+.venv/
+.jellyfin_session.json
+.jellyfin_sync_config.json
+jellyfin_sync.db
+__pycache__/
+*.pyc

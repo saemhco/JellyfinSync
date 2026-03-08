@@ -1,0 +1,25 @@
+# Jellyfin Sync: interfaz web en puerto 7950
+# Uso: docker compose up -d
+# Web: http://localhost:7950
+services:
+  jellyfin-sync:
+    build: .
+    container_name: jellyfin-sync
+    ports:
+      - "7950:7950"
+    environment:
+      - JELLYFIN_SYNC_WEB_PORT=7950
+      - JELLYFIN_SYNC_WEB_HOST=0.0.0.0
+      # Ruta de descargas dentro del contenedor (montar con volumen)
+      - JELLYFIN_LOCAL_DIR=/data
+    volumes:
+      # Persistir config, sesión y BD (entrypoint copia la app la primera vez)
+      - jellyfin-sync-data:/app
+      # Carpeta de descargas en el host (crea ./downloads en el mismo directorio que docker-compose.yml)
+      - ./downloads:/data
+    env_file:
+      - .env
+    restart: unless-stopped
+
+volumes:
+  jellyfin-sync-data:

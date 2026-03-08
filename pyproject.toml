@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jellyfin-sync"
+version = "1.0.0"
+description = "Sincronización Jellyfin → local: lista películas y episodios, compara con carpeta local y descarga los faltantes"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "requests>=2.28.0",
+    "flask>=2.0.0",
+]
+
+[project.optional-dependencies]
+dev = []
+
+[project.scripts]
+jellyfin-sync = "jellyfin_sync:main"
+
+# Paquete en el mismo directorio que pyproject.toml
+[tool.setuptools]
+packages = ["jellyfin_sync"]
+[tool.setuptools.package-dir]
+jellyfin_sync = "."
